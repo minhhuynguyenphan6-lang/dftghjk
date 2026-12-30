@@ -279,8 +279,22 @@ const autopilot = dt => drive(S.rb, dt);
 /* ---------- 3. Điều khiển ---------- */
 const K = {}, T = { f: 0, l: 0, w: 0, intake: 0, fire: 0 }, P = { b: [] };
 const KEYS = [['Di chuyển', 'Cần trái', 'W A S D'], ['Xoay robot', 'Cần phải', 'Q, E'], ['Hút bóng (giữ)', 'LT', 'F'], ['Bắn (bấm một cái: xả loạt, giữ: liên tục)', 'RT', 'Phím cách'], ['Tắt, bật quay sẵn bánh bắn', 'RB', 'R'], ['Tự ngắm Limelight', 'A', 'T'], ['Đảo con lăn, nhả bóng (giữ)', 'B', 'G'], ['Nâng, hạ đầu hút', 'X', 'X'], ['Lái theo sân hoặc theo robot', 'Y', 'V'], ['Đi chậm (giữ)', 'LB', 'Shift'], ['Xoay mâm bằng tay', 'D-pad trái, phải', 'Mũi tên trái, phải'], ['Tốc độ bắn bằng tay', 'D-pad lên, xuống', 'Mũi tên lên, xuống'], ['Đổi góc nhìn', 'Back', 'C'], ['Tạm dừng', 'Start', 'P']];
-addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && S.run) T.tap = 1; if (/INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'checkbox') return; if (/^(Arrow|Space)/.test(e.code) && mode) e.preventDefault(); if (!e.repeat && mode) press({ KeyR: 'fly', KeyT: 'aim', KeyX: 'arm', KeyV: 'fc', KeyC: 'cam', KeyP: 'pause', Escape: 'pause' }[e.code]); K[e.code] = 1; });
-addEventListener('keyup', e => { K[e.code] = 0; }); addEventListener('blur', () => { for (const k in K) K[k] = 0; });
+function clearKeyboard(){ for(const key in K) K[key]=0; T.tap=0; }
+const bindings=window.createBindings(KEYS,clearKeyboard,()=>{if(mode)NET.ui()});
+addEventListener('keydown',e=>{
+  if(!mode || $('bindings').open || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable)return;
+  const key=bindings.resolve(e.code);
+  if(!key)return;
+  if(!$('pau').classList.contains('hide') && !['KeyP','Escape'].includes(key))return;
+  e.preventDefault();
+  if(e.repeat)return;
+  if(key==='Space' && S.run)T.tap=1;
+  const action={KeyR:'fly',KeyT:'aim',KeyX:'arm',KeyV:'fc',KeyC:'cam',KeyP:'pause',Escape:'pause'}[key];
+  if(action)press(action);
+  K[key]=1;
+});
+addEventListener('keyup',e=>{const key=bindings.resolve(e.code);if(key)K[key]=0});
+addEventListener('blur',clearKeyboard);
 const dz = v => { const a = Math.abs(v); return a < .08 ? 0 : Math.sign(v) * ((a - .08) / .92) ** 1.6; };
 let gpName = '';
 function pad() { let g = null; try { g = [...navigator.getGamepads()].find(p => p && p.connected && p.buttons.length > 9); } catch (e) { } const n = g ? g.id.replace(/\(.*/, '').trim() || 'Tay cầm' : ''; if (n !== gpName) { gpName = n; $('gpst').textContent = n ? 'Đã nhận tay cầm: ' + n : 'Chưa thấy tay cầm. Cắm vào rồi bấm một nút bất kỳ.'; } return g; }
@@ -306,12 +320,12 @@ const near = (x, y, d) => Math.hypot(S.rb.x - x, S.rb.y - y) < d, rb = () => S.r
 const GATES = [[-1.0, -1.1, 0], [-.1, -1.25, 0], [1.15, -1.05, 45], [1.2, -.1, 90], [1.1, 1.0, 135], [.05, 1.25, 180], [-1.05, 1.1, 200], [-1.25, .0, 270]];
 const STOPS = [[-1.1, -.9, 90], [-.33, -1.15, 90], [.95, -1.2, 0], [1.2, .9, 180], [-.33, 1.15, 270], [-1.5, .9, 180]];
 let gi = 0, holdT = 0, tut = 0, tb = {};
-const TUT = [
-  ['Đi tới, lùi, sang ngang', 'Dùng cần trái hoặc W A S D. Đi đủ 2 mét theo mọi hướng.', () => S.st.dist > 2],
-  ['Xoay tại chỗ', 'Cần phải hoặc Q, E. Xoay trọn một vòng.', () => (tb.w = (tb.w || 0) + Math.abs(S.rb.w) / 60) > 6.3],
-  ['Hút bóng', 'Quay đầu có con lăn vàng về phía bóng, giữ LT hoặc F rồi đi tới. Hút 2 quả.', () => S.st.coll >= 2],
+const tutorialSteps = () => [
+  ['Đi tới, lùi, sang ngang', 'Dùng cần trái hoặc ' + bindings.describe(0) + '. Đi đủ 2 mét theo mọi hướng.', () => S.st.dist > 2],
+  ['Xoay tại chỗ', 'Cần phải hoặc ' + bindings.describe(1) + '. Xoay trọn một vòng.', () => (tb.w = (tb.w || 0) + Math.abs(S.rb.w) / 60) > 6.3],
+  ['Hút bóng', 'Quay đầu có con lăn vàng về phía bóng, giữ LT hoặc ' + bindings.describe(2) + ' rồi đi tới. Hút 2 quả.', () => S.st.coll >= 2],
   ['Tìm AprilTag', 'Đứng trước miệng CELL đang ở trên cao, cách tâm sân khoảng 1 mét, tới khi ô Limelight chuyển xanh.', () => S.rb.lock],
-  ['Bắn', 'Bấm RT hoặc phím cách một cái, robot xả hết bóng đang có. Đưa 1 quả vào CELL.', () => S.st.in >= 1],
+  ['Bắn', 'Bấm RT hoặc ' + bindings.describe(3) + ' một cái, robot xả hết bóng đang có. Đưa 1 quả vào CELL.', () => S.st.in >= 1],
   ['Lật HIVE', 'CELL có sẵn 3 NECTAR, thêm khoảng 3 POLLEN là lật. Hút thêm bóng rồi bắn tiếp.', () => S.st.tips >= 1]];
 const total = al => S.hive[al].tips * 20 + cellBalls(al) * 2;
 function vsTick() {
@@ -325,7 +339,7 @@ function endVs() {
   L.push(['Va chạm mạnh', S.st.hits]); $('e3').replaceChildren(...L.flatMap(([p, q]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = p; y.textContent = q; return [x, y]; })); $('end').classList.remove('hide'); $('re2').focus(); list();
 }
 const MODES = {
-  tut: { n: 'Làm quen', d: 'Sáu bước, từ lái tới lật HIVE đầu tiên', init() { reset({ pre: 0, loose: 14, pose: [-1.0, -1.1, 0] }); tut = 0; tb = {}; }, tick() { const t = TUT[tut]; goal(`Bước ${tut + 1}/6: ${t[0]}`, t[1]); if (t[2]()) { tut++; sfx('ok'); if (tut >= 6) finish('Xong phần làm quen', { t: clock }); else toast('Đạt. Sang bước ' + (tut + 1), 'good'); } } },
+  tut: { n: 'Làm quen', d: 'Sáu bước, từ lái tới lật HIVE đầu tiên', init() { reset({ pre: 0, loose: 14, pose: [-1.0, -1.1, 0] }); tut = 0; tb = {}; }, tick() { const t = tutorialSteps()[tut]; goal(`Bước ${tut + 1}/6: ${t[0]}`, t[1]); if (t[2]()) { tut++; sfx('ok'); if (tut >= 6) finish('Xong phần làm quen', { t: clock }); else toast('Đạt. Sang bước ' + (tut + 1), 'good'); } } },
   duel: { n: 'Đấu 2 chọi 2', d: 'Bạn và một đồng minh gặp hai robot đối thủ, 2 phút', vs: 1, init() { reset({}); addBots([[set.mate, 'mate'], [set.op1, 'foe'], [set.op2, 'foe']]); limit = 120; }, tick: vsTick },
   solo: { n: 'Đấu 1 chọi 1', d: 'Chỉ có bạn và đối thủ 1, 2 phút', vs: 1, init() { reset({}); addBots([[set.op1, 'foe']]); limit = 120; }, tick: vsTick },
   boss: { n: 'Đấu 1 chọi 2', d: 'Không có đồng minh, hai robot đối thủ cùng đánh bạn', vs: 1, init() { reset({}); addBots([[set.op1, 'foe'], [set.op2, 'foe']]); limit = 120; }, tick: vsTick },
@@ -350,9 +364,10 @@ let last = 'free'; function home() { mode = null; posts = []; S.pause = false; f
 
 /* ---------- 5. Hình 3D ---------- */
 const X = THREE, cv = $('gl'), ren = new X.WebGLRenderer({ canvas: cv, antialias: true }), sc = new X.Scene(), cam = new X.PerspectiveCamera(50, 1, .03, 30), lcam = new X.PerspectiveCamera(42, 54.5 / 42, .05, 12);
-ren.outputEncoding = X.sRGBEncoding; ren.shadowMap.type = X.PCFSoftShadowMap; ren.autoClear = false; sc.background = new X.Color('#dbe2ea'); sc.fog = new X.Fog(new X.Color('#dbe2ea').convertSRGBToLinear(), 7, 17); cam.up.set(0, 0, 1); lcam.up.set(0, 0, 1);
-sc.add(new X.HemisphereLight('#ffffff', '#8f98a3', 1.0)); const sun = new X.DirectionalLight('#fff4e6', 1.15); sun.position.set(-2.2, -3.2, 5.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -2.7, right: 2.7, top: 2.7, bottom: -2.7, near: 1, far: 11 }); sun.shadow.bias = -.0006; sc.add(sun);
 const lin = c => new X.Color(c).convertSRGBToLinear();
+ren.outputEncoding = X.sRGBEncoding; ren.shadowMap.type = X.PCFSoftShadowMap; ren.autoClear = false; sc.background = lin('#142339'); sc.fog = new X.Fog(lin('#24344d'), 5, 16); cam.up.set(0, 0, 1); lcam.up.set(0, 0, 1);
+sc.add(new X.HemisphereLight('#ffffff', '#8f98a3', 1.0)); const sun = new X.DirectionalLight('#fff4e6', 1.15); sun.position.set(-2.2, -3.2, 5.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -2.7, right: 2.7, top: 2.7, bottom: -2.7, near: 1, far: 11 }); sun.shadow.bias = -.0006; sc.add(sun);
+
 const mats = {}, mat = (c, o) => mats[c + (o || '')] || (mats[c + (o || '')] = new X.MeshStandardMaterial({ color: lin(c), roughness: .62, metalness: .08, transparent: !!o, opacity: o || 1, side: X.DoubleSide, depthWrite: !o }));
 const geoC = {}; function geo(k) { if (geoC[k]) return geoC[k]; const m = window.MODELS[k], u8 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), p = new Int16Array(u8(m.p).buffer), i = new Uint16Array(u8(m.i).buffer), f = new Float32Array(p.length); for (let q = 0; q < p.length; q++) f[q] = p[q] / 4000; const g = new X.BufferGeometry(); g.setAttribute('position', new X.BufferAttribute(f, 3)); g.setIndex(new X.BufferAttribute(i, 1)); const n = g.toNonIndexed(); n.computeVertexNormals(); return geoC[k] = n; }
 function model(name, o) { const g = new X.Group(); for (const k in window.MODELS) if (k.split('|')[0] === name) { const m = new X.Mesh(geo(k), mat(window.MODELS[k].c, o)); m.castShadow = !o; m.receiveShadow = !o; g.add(m); } return g; }
@@ -369,7 +384,7 @@ function build() {
   // sàn
   const c = document.createElement('canvas'); c.width = c.height = 1024; const q = c.getContext('2d'); q.fillStyle = '#6d737b'; q.fillRect(0, 0, 1024, 1024); const s = 1024 / 6; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { q.fillStyle = (i + j) % 2 ? '#686e76' : '#70767e'; q.fillRect(i * s, j * s, s, s); } q.strokeStyle = '#4b5057'; q.lineWidth = 2.5; for (let i = 1; i < 6; i++) for (const v of [0, 1]) { q.beginPath(); for (let t = 0; t <= 1024; t += 8) { const w = i * s + (Math.floor(t / 14) % 2 ? 4 : -4); v ? q.lineTo(w, t) : q.lineTo(t, w); } q.stroke(); }
   const tx = new X.CanvasTexture(c); tx.encoding = X.sRGBEncoding; tx.anisotropy = 8; const fl = new X.Mesh(new X.PlaneGeometry(3.66, 3.66), new X.MeshStandardMaterial({ map: tx, roughness: .95 })); fl.receiveShadow = true; sc.add(fl);
-  const gym = new X.Mesh(new X.PlaneGeometry(40, 40), new X.MeshStandardMaterial({ color: lin('#b4bec9'), roughness: 1 })); gym.position.z = -.017; gym.receiveShadow = true; sc.add(gym);
+  window.buildArena(sc,X,lin);
   // tường
   for (const k of [0, 1, 2, 3]) { const g = new X.Group(); g.add(box(-1.83, 1.83, 1.797, 1.803, 0, .29, '#dfe8f2', .32), box(-1.83, 1.83, 1.79, 1.82, 0, .03, '#1c1f24'), box(-1.83, 1.83, 1.79, 1.82, .27, .297, '#1c1f24')); for (let i = -1; i < 3; i++) g.add(box(-.61 + i * .61 - .61 * .0 - .012, -.61 + i * .61 + .012, 1.79, 1.82, 0, .29, '#1c1f24')); g.rotation.z = k * Math.PI / 2; sc.add(g); }
   // băng dính
@@ -489,7 +504,6 @@ const lvS = () => { $('rsum').textContent = `Đồng minh: ${SPEC[set.mate].n}. 
 for (const k of ['mate', 'op1', 'op2']) { const e = $(k); e.replaceChildren(...Object.entries(SPEC).map(([v, q]) => { const o = document.createElement('option'); o.value = v; o.textContent = q.n; return o; })); const show = () => { e.value = set[k]; $(k + 'd').textContent = SPEC[set[k]].d; lvS(); }; show(); e.onchange = () => { set[k] = e.value; save('cfg', set); show(); }; }
 lvS(); $('lv').onclick = e => { const a = e.target.dataset.a; if (a) { set.lv = a; save('cfg', set); lvS(); } };
 $('al').onclick = e => { const a = e.target.dataset.a; if (a) { set.al = a; save('cfg', set); sync(); reset({ loose: 10 }); } };
-$('kb').replaceChildren(...KEYS.map(k => { const r = document.createElement('tr'); k.forEach(t => { const d = document.createElement('td'); d.textContent = t; r.append(d); }); return r; }));
 $('bcam').onclick = () => { press('cam'); $('bcam').blur(); }; $('bpause').onclick = pause; $('go1').onclick = pause; $('re1').onclick = $('re2').onclick = () => { S.pause = false; NET.on ? NET.start() : start(last); }; $('mn1').onclick = $('mn2').onclick = () => NET.on ? NET.back() : home();
 // cảm ứng
 let tch = false; addEventListener('touchstart', () => { if (!tch) { tch = true; document.body.classList.add('tch'); $('touch').classList.remove('hide'); } }, { passive: true });
@@ -597,7 +611,7 @@ const NET = (() => {
   N.build = () => { reset({}); const c = { R: 0, B: 0 }, P = [[-.45, -1.5, 90], [-1.5, -.15, 0]]; const A = list.L.map(([al, k, id, nm], i) => { const p = P[c[al]++ % 2], m = al === 'R' ? 1 : -1, r = newRobot(p[0] * m, p[1] * m, p[2] * D + (m < 0 ? Math.PI : 0)); r.al = al; r.k = k; r.sp = SPEC[k]; r.lv = set.lv; r.ix = r.si = i; r.peer = id && id !== me ? id : ''; r.hum = !!id; r.nm = nm; for (let j = 0; j < 4; j++) r.held.push(RB.path - .1 - j * .075); return r; });
     const mine = A.find(r => list.L[r.si][2] === me) || A[0]; S.rb = mine; S.rbs = [mine, ...A.filter(r => r !== mine)]; };
   N.back = quiet => { if (isHost) { list = null; hs.ph = 'l'; pub({ l: null, s: null, m: 0 }); decide(); } else { if (list) skip = list.id; list = null; pub({ m: 0, i: null }); } home(); N.spec = false; $('rmd').classList.remove('hide'); room(); if (quiet) say('Chủ phòng đã kết thúc trận.'); };
-  N.ui = () => { const h = N.on && !isHost; for (const i of ['re1', 're2']) $(i).classList.toggle('hide', h); for (const i of ['mn1', 'mn2']) $(i).textContent = N.on ? 'Về phòng' : i === 'mn1' ? 'Về trang đầu' : 'Bài khác'; $('paut').textContent = N.on ? 'Trận chung vẫn chạy trong lúc bảng này mở.' : 'Bấm P hoặc Start để chạy tiếp.'; $('pauh').textContent = N.on ? 'Trận chung' : 'Tạm dừng'; };
+  N.ui = () => { const h = N.on && !isHost; for (const i of ['re1', 're2']) $(i).classList.toggle('hide', h); for (const i of ['mn1', 'mn2']) $(i).textContent = N.on ? 'Về phòng' : i === 'mn1' ? 'Về trang đầu' : 'Bài khác'; $('paut').textContent = N.on ? 'Trận chung vẫn chạy trong lúc bảng này mở.' : 'Bấm ' + bindings.describe(13) + ' hoặc Start để chạy tiếp.'; $('pauh').textContent = N.on ? 'Trận chung' : 'Tạm dừng'; };
   /* --- máy chủ phòng: nhận cần lái --- */
   N.input = (r, dt) => { const p = peers().find(o => o.peer === r.peer), i = p && list && p.presence.m === list.id ? p.presence.i : null; if (!Array.isArray(i)) { r.hum = false; r.lv = 'm'; return drive(r, dt); } r.hum = true;
     const f = k => cl(num(i[k]) / 100, -1, 1), b = num(i[3]) | 0; if (i[7] !== r.sq) { r.sq = i[7]; r.sqT = performance.now(); } r.aim = !!(b & 16); r.armUp = !!(b & 32); r.flyOn = !!(b & 64); r.man = cl(num(i[6], 600) / 100, 3, 9); let tap = 0; if (r.tp == null) r.tp = i[4]; else if (i[4] !== r.tp) { r.tp = i[4]; tap = 1; r.pf = false; }
