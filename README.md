@@ -21,7 +21,7 @@ Mở Cài đặt bàn phím ở trang đầu hoặc Bàn phím khi tạm dừng.
 - Chạy thử bằng python -m http.server 8080 --bind 127.0.0.1 rồi mở http://127.0.0.1:8080.
 
 ## Ranking đơn
-Một robot thi 120 giây theo cách tính của Đấu thử. Chỉ trận bắt đầu từ Ranking đơn mới được gửi. Mỗi Google sub có một kỷ lục. Người cùng điểm đồng hạng. Bảng hiện 100 dòng và hạng cá nhân. Tên và thành tích hiển thị cho người đã đăng nhập. Không ghi email hay Google ID token vào SQLite. Phiên lưu trong bộ nhớ trang trong một giờ. Khi lỗi mạng, mở bảng và chọn Gửi lại trước khi đóng trang.
+Một robot thi 120 giây theo cách tính của Đấu thử. Chỉ trận bắt đầu từ Ranking đơn mới được gửi. Mỗi Google sub có một kỷ lục. Người cùng điểm đồng hạng. Bảng hiện 100 dòng và hạng cá nhân. Tên và thành tích hiển thị cho người đã đăng nhập. Không ghi email hay Google ID token vào SQLite. Phiên mặc định chỉ lưu trong bộ nhớ trang tối đa một giờ. Chọn Ghi nhớ đăng nhập trước khi đăng nhập Google để duy trì tài khoản tối đa 30 ngày trên cùng trình duyệt và trang web. Game dùng cookie HttpOnly, Secure, SameSite=None, Partitioned để khôi phục phiên cho cả Ranking và Elo. Nếu trình duyệt chặn cookie thì chỉ đăng nhập phiên hiện tại. Trên máy dùng chung nên bỏ chọn và đăng xuất khi kết thúc. Khi lỗi mạng, mở bảng và chọn Gửi lại trước khi đóng trang.
 
 ### Google
 1. Vào https://console.cloud.google.com/auth/overview và chọn hoặc tạo dự án. Nếu được hỏi, chọn Get started, nhập tên ứng dụng và email hỗ trợ. Chọn External nếu dùng Gmail cá nhân. Khi ứng dụng ở Testing hãy thêm tài khoản đội vào Audience → Test users.

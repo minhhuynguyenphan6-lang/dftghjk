@@ -11,6 +11,7 @@ window.createDuels=function(account,play){
     $('duelRefresh').disabled=!logged||!!socket;
   }
   async function refresh(){
+    await account.ready();
     controls();
     if(!account.token()){
       $('duelRows').replaceChildren();$('duelMe').textContent='Đăng nhập Google để đấu Elo.';return;
@@ -36,7 +37,9 @@ window.createDuels=function(account,play){
     msg('Ghép ngẫu nhiên hoặc tạo phòng riêng để đấu với bạn.');
     dialog.showModal();refresh();
   }
-  function find(action){
+  async function find(action){
+    await account.ready();
+    if(!dialog.open)return;
     if(socket||!account.token())return;
     const code=$('duelCode').value.trim();
     if(action==='join'&&!/^\d{6}$/.test(code))return msg('Nhập mã Elo gồm 6 chữ số.');

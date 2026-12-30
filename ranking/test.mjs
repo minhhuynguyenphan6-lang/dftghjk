@@ -17,11 +17,11 @@ export function fixture(){
    return {uid:credential,name:credential==='one'?'Minh Huy':'Nguyễn An'};
  },()=>time);
  const env={DB,ORIGINS:'http://localhost:8080',GOOGLE_CLIENT_ID:'test'};
- const call=async(path,token='',body={})=>{
-   const response=await handle(new Request('https://test/'+path,{method:'POST',headers:{Origin:env.ORIGINS,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)}),env);
-   return {status:response.status,...await response.json()};
+ const call=async(path,token='',body={},cookie='')=>{
+   const response=await handle(new Request('https://test/'+path,{method:'POST',headers:{Cookie:cookie,Origin:env.ORIGINS,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)}),env);
+   return {status:response.status,cookie:response.headers.get("set-cookie"),...await response.json()};
  };
- return {call,advance:()=>time+=120000};
+ return {call,advance:(ms=120000)=>time+=ms};
 }
 test('identity, match validation, replay, personal best, ties and logout',async()=>{
  const {call,advance}=fixture();
@@ -95,4 +95,25 @@ test('Solo bonus survives retry and is included in standings',async()=>{
  assert.equal((await call('finish',a,stats)).points,44);
  assert.equal((await call('finish',a,{...stats,garden:12})).points,44);
  assert.equal((await call('board',a)).me.best,44);
+});
+test('Remember only with consent, renew after one hour and revoke on logout',async()=>{
+ const {call,advance}=fixture();
+ const normal=await call('login','',{credential:'one'});
+ assert.match(normal.cookie,/Max-Age=0/);
+ const first=await call('login','',{credential:'one',remember:true});
+ assert.match(first.cookie,/HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=2592000/);
+ const cookie=first.cookie.split(';')[0];
+ const restore=()=>call('restore','',{},cookie);
+ assert.equal((await restore()).token,first.token);
+ advance(3600001);
+ const renewed=await restore();
+ assert.notEqual(renewed.token,first.token);
+ assert.equal((await call('elo',renewed.token)).status,200);
+ assert.equal((await call('elo',first.token)).status,401);
+ await call('logout',renewed.token,{},cookie);
+ assert.equal((await restore()).remembered,false);
+ assert.equal((await call('board',renewed.token)).status,401);
+ const next=await call('login','',{credential:'two',remember:true});
+ advance(30*86400000+1);
+ assert.equal((await call('restore','',{},next.cookie.split(';')[0])).remembered,false);
 });

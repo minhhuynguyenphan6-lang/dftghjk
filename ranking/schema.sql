@@ -41,3 +41,7 @@ CREATE TABLE IF NOT EXISTS duel_rules(
  id TEXT PRIMARY KEY REFERENCES duels(id), redFoulPoints INTEGER, blueFoulPoints INTEGER,
  baseDelta INTEGER, marginDelta INTEGER, foulDelta INTEGER
 );
+CREATE TABLE IF NOT EXISTS remembered(
+ cookie TEXT PRIMARY KEY, uid TEXT NOT NULL REFERENCES players(uid),
+ access TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL, origin TEXT NOT NULL
+);

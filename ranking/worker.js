@@ -14,7 +14,7 @@ export function handler(verify=google,now=Date.now){
   const origin=request.headers.get('Origin');
   const allowed=env.ORIGINS.split(',').map(s=>s.trim());
   if(!allowed.includes(origin))return new Response(null,{status:403});
-  const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type',
+  const headers={'Access-Control-Allow-Credentials':'true','Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type',
     'Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin','Cache-Control':'no-store'};
   const send=(data,status=200)=>Response.json(data,{status,headers});
   const fail=(message,status=400)=>send({message},status);
@@ -27,25 +27,55 @@ export function handler(verify=google,now=Date.now){
     const raw=await request.text();
     if(raw.length>8192)return fail('Dữ liệu quá dài.');
     const body=JSON.parse(raw);
+    const cookie=request.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-ftcRemember=([a-f0-9-]{72})(?:;|$)/)?.[1]||'';
+    const lifetime=30*86400;
+    const setCookie=value=>{
+      headers['Set-Cookie']='__Host-ftcRemember='+value+'; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age='+(value?lifetime:0);
+    };
+    const random=()=>crypto.randomUUID()+crypto.randomUUID();
+    const forget=()=>[
+      sql('DELETE FROM sessions WHERE token IN (SELECT access FROM remembered WHERE cookie=? AND origin=?)',cookie,origin),
+      sql('DELETE FROM remembered WHERE cookie=? AND origin=?',cookie,origin)
+    ];
+    const access=request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1]||'';
+    if(path==='/logout'){
+      await env.DB.batch([...forget(),sql('DELETE FROM remembered WHERE access=?',access),sql('DELETE FROM sessions WHERE token=?',access)]);
+      setCookie('');return send({});
+    }
+    if(path==='/restore'){
+      if(!cookie)return send({remembered:false});
+      const row=await sql('SELECT r.uid,name,access,r.expires AS untilTime,s.expires AS deadline FROM remembered r JOIN players p ON p.uid=r.uid LEFT JOIN sessions s ON s.token=r.access WHERE cookie=? AND origin=? AND r.expires>?',cookie,origin,time).first();
+      if(!row){setCookie('');return send({remembered:false})}
+      if(row.deadline>time)return send({name:row.name,token:row.access,expires:row.deadline,remembered:true});
+      const fresh=random(),expires=Math.min(time+3600000,row.untilTime);
+      await env.DB.batch([
+        sql('DELETE FROM sessions WHERE token=?',row.access),
+        sql('UPDATE remembered SET access=? WHERE cookie=? AND access=?',fresh,cookie,row.access),
+        sql('INSERT INTO sessions SELECT access,uid,? FROM remembered WHERE cookie=? AND access=?',expires,cookie,fresh)
+      ]);
+      const renewed=await sql('SELECT access FROM remembered WHERE cookie=? AND origin=?',cookie,origin).first();
+      return send(renewed?{token:renewed.access,name:row.name,expires,remembered:true}:{remembered:false});
+    }
     if(path==='/login'){
       let player;
       try{player=await verify(body.credential,env.GOOGLE_CLIENT_ID)}
       catch{return fail('Không xác minh được tài khoản Google.',401)}
-      const token=crypto.randomUUID()+crypto.randomUUID();
+      const token=random(),saved=body.remember===true?random():null;
       await env.DB.batch([
+        ...forget(),
+        sql('DELETE FROM remembered WHERE expires<=?',time),
         sql('DELETE FROM sessions WHERE expires<=?',time),
         sql('INSERT INTO players VALUES (?,?) ON CONFLICT(uid) DO UPDATE SET name=excluded.name',player.uid,player.name),
-        sql('INSERT INTO sessions VALUES (?,?,?)',token,player.uid,time+3600000)
+        sql('INSERT INTO sessions VALUES (?,?,?)',token,player.uid,time+3600000),
+        ...(saved?[sql('INSERT INTO remembered VALUES(?,?,?,?,?)',saved,player.uid,token,time+lifetime*1000,origin)]:[])
       ]);
-      return send({token,name:player.name});
+      setCookie(saved||'');
+      return send({token,name:player.name,expires:time+3600000,remembered:!!saved});
     }
     const token=request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1]||'';
     const user=await sql('SELECT uid FROM sessions WHERE token=? AND expires>?',token,time).first();
     if(!user)return fail('Hãy đăng nhập Google lại.',401);
     const {uid}=user;
-    if(path==='/logout'){
-      await sql('DELETE FROM sessions WHERE token=?',token).run();return send({});
-    }
     if(path==='/start'){
       const id=crypto.randomUUID();
       await env.DB.batch([
