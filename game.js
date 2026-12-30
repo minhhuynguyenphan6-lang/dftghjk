@@ -105,6 +105,13 @@ function shoot(r) {
 }
 // Limelight: thấy tag nào của HIVE mình không, rồi tính góc mâm, góc bắn và tốc độ
 const TW = [6.5, 2.75, -2.75, -6.5].map(v => v * IN), TA = (21.457 - 9.938 + 2.75) * IN;
+const TURRET_STOP = Math.PI;
+// Góc đích đã chuẩn hóa. Hai đầu hành trình là hai điểm chặn riêng.
+function turretError(position, target) {
+  if (Math.abs(Math.abs(target) - TURRET_STOP) < 1e-9)
+    target = position < 0 ? -TURRET_STOP : TURRET_STOP;
+  return target - position;
+}
 function vision(r, u, dt) {
   const fx = r.sp && r.sp.fix, h = S.hive[r.al], cx = r.x + Math.cos(r.th) * RB.tx, cy = r.y + Math.sin(r.th) * RB.tx, a = r.th + r.tu, sd = h.side;
   const lx = cx + Math.cos(a) * -.03, ly = cy + Math.sin(a) * -.03, lz = RB.lensZ + .01; let n = 0;
@@ -117,10 +124,10 @@ function vision(r, u, dt) {
   if (r.aim) r.tilt += cl(cl(te, 0, 60 * D) - r.tilt, -3 * dt, 3 * dt);
   // tự ngắm: camera lia theo hướng HIVE, chỉ khoá và tính tốc độ khi thật sự thấy tag
   r.lt = (r.lt || 0) - dt;
-  if (r.aim && !u.tl) { const tv = SPEC.own.tur * D * dt; if (!fx) r.tu += cl(wrap(want - r.tu), -tv, tv); if (n && r.lt <= 0) { r.lt = .08; const g = q => [dd * Math.abs((q[1] - cy) / dy) - RB.ex, q[2] - RB.ez], out = (m[1] - cy) * sd < 0; r.need = out ? solve(dd - RB.ex, m[2] - RB.ez, g(toWorld(h, 0, sd * HV.a1, HV.b0)), g(toWorld(h, 0, sd * HV.a1, HV.bt - .03))) : null; } if (!n && r.lt < -1) r.need = null; }
-  else { r.tu = cl(r.tu + u.tl * 1.8 * dt, -170 * D, 170 * D); if (!r.aim) r.need = null; }
-  r.tu = cl(r.tu, -170 * D, 170 * D); if (r.aim && r.need) r.hood += cl(r.need.el - r.hood, -1.5 * dt, 1.5 * dt);
-  r.lock = r.aim && n > 0 && Math.abs(wrap(want - r.tu)) < 2.5 * D && !!r.need;
+  if (r.aim && !u.tl) { const tv = SPEC.own.tur * D * dt; if (!fx) r.tu += cl(turretError(r.tu, want), -tv, tv); if (n && r.lt <= 0) { r.lt = .08; const g = q => [dd * Math.abs((q[1] - cy) / dy) - RB.ex, q[2] - RB.ez], out = (m[1] - cy) * sd < 0; r.need = out ? solve(dd - RB.ex, m[2] - RB.ez, g(toWorld(h, 0, sd * HV.a1, HV.b0)), g(toWorld(h, 0, sd * HV.a1, HV.bt - .03))) : null; } if (!n && r.lt < -1) r.need = null; }
+  else { r.tu += u.tl * 1.8 * dt; if (!r.aim) r.need = null; }
+  r.tu = cl(r.tu, -TURRET_STOP, TURRET_STOP); if (r.aim && r.need) r.hood += cl(r.need.el - r.hood, -1.5 * dt, 1.5 * dt);
+  r.lock = r.aim && n > 0 && Math.abs(turretError(r.tu, want)) < 2.5 * D && !!r.need;
 }
 const DRAG = .5 * 1.2 * .45 * Math.PI * POL.r ** 2 / POL.m;
 function fly2(v, el, d) { let x = 0, z = 0, vx = v * Math.cos(el), vz = v * Math.sin(el); const h = .008; while (x < d && z > -1) { const k = DRAG * Math.hypot(vx, vz); vx -= k * vx * h; vz -= (G + k * vz) * h; x += vx * h; z += vz * h; if (vx < .2) return [-9, 0]; } return [z, Math.atan2(vz, vx)]; }
@@ -496,7 +503,7 @@ function hud() {
   const r = S.rb, low = limit ? Math.max(0, limit - clock) : clock + extra; $('tl').textContent = limit ? 'Còn lại' : 'Thời gian'; $('tm').textContent = Math.floor(low / 60) + ':' + String(Math.floor(low % 60)).padStart(2, '0') + (limit ? '' : '.' + Math.floor(low * 10 % 10)); const vs = mode.vs, fa = foe(set.al); $('sl').textContent = vs ? 'Bạn – Đối thủ' : 'Điểm'; $('sc').textContent = S.st.tips * 20 + cellNow * 2 + (vs ? ` – ${total(fa)}` : ''); $('tp').textContent = S.st.tips + (vs ? ` – ${S.hive[fa].tips}` : '');
   $('fs').textContent = r.fly.toFixed(1) + ' m/s'; $('fb').style.width = r.fly / 9 * 100 + '%'; $('fb').style.background = r.ready ? 'var(--gr)' : 'var(--or)'; const tg = r.aim && r.need ? r.need.v : r.man || 6; $('ft').style.left = tg / 9 * 100 + '%'; $('hs').textContent = Math.round(r.hood / D) + '°'; [...$('balls').children].forEach((e, i) => e.className = i < r.held.length ? 'on' : '');
   const l = $('lim'); l.className = r.aim && r.tags && !r.need ? 'no' : r.lock ? 'ok' : ''; l.textContent = r.aim && r.tags && !r.need ? 'Quá gần HIVE, lùi ra' : !r.aim ? 'Ngắm tay' : r.lock ? `Đã khoá ${r.tags} tag, ${r.dist.toFixed(1)} m` : r.tags ? `Thấy ${r.tags} tag, đang xoay` : 'Chưa thấy tag của đội';
-  const q = dial, R = 92; q.clearRect(0, 0, 192, 192); q.save(); q.translate(96, 96); q.rotate(-Math.PI / 2); const arc = (a, b, c) => { q.beginPath(); q.arc(0, 0, R - 9, -b * D, -a * D); q.lineWidth = 16; q.strokeStyle = c; q.stroke(); }; arc(170, 190, '#c3cad3'); arc(-170, 170, '#5cb985'); q.rotate(-r.tu); q.fillStyle = '#14181f'; q.beginPath(); q.moveTo(R - 4, 0); q.lineTo(-22, 20); q.lineTo(-12, 0); q.lineTo(-22, -20); q.fill(); q.restore();
+  const q = dial, R = 92; q.clearRect(0, 0, 192, 192); q.save(); q.translate(96, 96); q.rotate(-Math.PI / 2); const arc = (a, b, c) => { q.beginPath(); q.arc(0, 0, R - 9, -b * D, -a * D); q.lineWidth = 16; q.strokeStyle = c; q.stroke(); }; arc(-180, 180, '#5cb985'); arc(179, 181, '#ff6a13'); q.rotate(-r.tu); q.fillStyle = '#14181f'; q.beginPath(); q.moveTo(R - 4, 0); q.lineTo(-22, 20); q.lineTo(-12, 0); q.lineTo(-22, -20); q.fill(); q.restore();
 }
 let cellNow = 0; const list = () => { $('ms').replaceChildren(...Object.entries(MODES).filter(([, m]) => !m.hid).map(([k, m]) => { const b = document.createElement('button'), t = document.createElement('b'), d = document.createElement('span'), i = document.createElement('i'); t.textContent = m.n; d.textContent = m.d; i.textContent = best['w' + k] ? `Thắng ${best['w' + k][0]}/${best['w' + k][1]}` : best[k] != null && m.med ? best[k] + (m.low ? ' giây' : ' điểm') : ''; b.append(t, d, i); b.onclick = () => start(k); return b; })); };
 function sync() { for (const k of ['fc', 'snd', 'shd']) $(k).checked = set[k]; $('al').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === set.al)); if (ren.shadowMap.enabled !== set.shd) { ren.shadowMap.enabled = set.shd; Object.values(mats).forEach(m => m.needsUpdate = true); sc.traverse(o => o.material && (o.material.needsUpdate = true)); } }
@@ -643,7 +650,7 @@ const NET = (() => {
       acc2 = Math.min(acc2 + dt, .06); while (acc2 >= DT) { acc2 -= DT; S.t += DT; if (S.run) stepRobot(r, u, DT); } hist.push({ seq: -1, t: now, x: r.x, y: r.y, th: r.th }); while (hist.length > 240) hist.shift(); }
     // các robot khác, bóng, HIVE: xem chậm khoảng 0,1 giây để mượt
     const rt = L.s.e ? L.T : now - dT - 90; let a = bufs[0], b = L; for (let i = 0; i < bufs.length - 1; i++) if (bufs[i].T <= rt && bufs[i + 1].T >= rt) { a = bufs[i]; b = bufs[i + 1]; break; } if (rt >= L.T) a = b = L; const f = b.T > a.T ? cl((rt - a.T) / (b.T - a.T), 0, 1) : 1;
-    for (const r of S.rbs) { if (r === S.rb && !N.spec && !L.s.e) continue; const p = a.s.r[r.si], q2 = b.s.r[r.si]; if (!p || !q2) continue; const g2 = i => num(p[i]) / 1000 + wrap(num(q2[i]) / 1000 - num(p[i]) / 1000) * f, x = lp(num(p[0]), num(q2[0]), f) / 1000, y = lp(num(p[1]), num(q2[1]), f) / 1000, c = Math.cos(r.th), s = Math.sin(r.th), bf = (x - r.x) * c + (y - r.y) * s, bl = -(x - r.x) * s + (y - r.y) * c; [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach((z, i) => r.wh[i] += (bf - z[0] * z[1] * bl) / .052); r.x = x; r.y = y; r.th = g2(2); r.tu = g2(3); r.tilt = g2(4); r.hood = g2(5); r.arm = lp(num(p[7]), num(q2[7]), f) / 1000; }
+    for (const r of S.rbs) { if (r === S.rb && !N.spec && !L.s.e) continue; const p = a.s.r[r.si], q2 = b.s.r[r.si]; if (!p || !q2) continue; const g2 = i => num(p[i]) / 1000 + wrap(num(q2[i]) / 1000 - num(p[i]) / 1000) * f, x = lp(num(p[0]), num(q2[0]), f) / 1000, y = lp(num(p[1]), num(q2[1]), f) / 1000, c = Math.cos(r.th), s = Math.sin(r.th), bf = (x - r.x) * c + (y - r.y) * s, bl = -(x - r.x) * s + (y - r.y) * c; [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach((z, i) => r.wh[i] += (bf - z[0] * z[1] * bl) / .052); r.x = x; r.y = y; r.th = g2(2); r.tu = cl(lp(num(p[3]), num(q2[3]), f) / 1000, -TURRET_STOP, TURRET_STOP); r.tilt = g2(4); r.hood = g2(5); r.arm = lp(num(p[7]), num(q2[7]), f) / 1000; }
     ['R', 'B'].forEach((k, i) => { S.hive[k].phi = lp(num(a.s.h[i][0]), num(b.s.h[i][0]), f) / 1000; });
     const out = []; for (const z of b.B) { const y = a.M.get(z[0]) || z; let o = BM.get(z[0]); if (!o) { o = ball(z[1], z[2], z[3], z[4]); BM.set(z[0], o); } if (o.k !== z[1]) { o.k = z[1]; o.r = z[1] ? NEC.r : POL.r; } const far = Math.hypot(z[2] - y[2], z[3] - y[3], z[4] - y[4]) > .9, F = far ? 1 : f, X2 = lp(y[2], z[2], F), Y2 = lp(y[3], z[3], F), Z2 = lp(y[4], z[4], F); o.vx = dt ? (X2 - o.x) / dt : 0; o.vy = dt ? (Y2 - o.y) / dt : 0; o.x = X2; o.y = Y2; o.z = Z2; out.push(o); } S.balls = out;
     if (L.s.e && !over) { clock = limit; cellNow = cellBalls(); sfx('end'); endVs(); } };
