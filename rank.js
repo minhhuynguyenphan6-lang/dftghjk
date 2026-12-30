@@ -54,10 +54,15 @@ window.createRanking = function(play) {
     }catch(e){summary(e.message);status(e.message)}
     finally{busy=false;display()}
   }
+  let afterLogin=null;
   async function login(response){
     try{
       session=await post('login',{credential:response.credential});
-      display();await board();
+      display();
+      if(afterLogin && dialog.open){
+        const resume=afterLogin;afterLogin=null;dialog.close();resume();return;
+      }
+      await board();
     }catch(e){status(e.message)}
   }
   function loadGoogle(){
@@ -74,7 +79,8 @@ window.createRanking = function(play) {
     script.onerror=()=>{loading=false;status('Không tải được Google. Đóng và mở lại để thử lại.')};
     document.head.append(script);
   }
-  function open(){
+  function open(resume){
+    afterLogin=typeof resume==="function"?resume:null;
     display();if(!dialog.open)dialog.showModal();
     if(!session)loadGoogle();else board().catch(e=>status(e.message));
   }
@@ -102,7 +108,7 @@ window.createRanking = function(play) {
     $('rankRows').replaceChildren();$('rankMine').textContent='';
     status('Đã đăng xuất.');busy=false;display();
   };
-  return {open,finish(stats){
+  return {open,token:()=>session?.token,elo:()=>post("elo"),finish(stats){
     if(!active)return;
     pending={id:active.id,tips:stats.tips,balls:stats.cell,park:Number(!!stats.park)};
     active=null;submit();

@@ -17,3 +17,14 @@ WITH scores AS (
 )
 SELECT uid,name,best,games,RANK() OVER(ORDER BY best DESC) AS place
 FROM scores JOIN players USING(uid);
+CREATE TABLE IF NOT EXISTS ratings(
+ uid TEXT PRIMARY KEY REFERENCES players(uid), elo INTEGER NOT NULL DEFAULT 1000,
+ games INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, draws INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS duels(
+ id TEXT PRIMARY KEY, red TEXT NOT NULL, blue TEXT NOT NULL, kind TEXT NOT NULL,
+ redScore INTEGER, blueScore INTEGER, delta INTEGER, ended INTEGER, reason TEXT
+);
+CREATE VIEW IF NOT EXISTS elo_board AS
+ SELECT uid,name,elo,games,wins,draws,RANK() OVER(ORDER BY elo DESC) AS place
+ FROM ratings JOIN players USING(uid) WHERE games>0;

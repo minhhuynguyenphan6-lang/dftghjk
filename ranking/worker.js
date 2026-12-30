@@ -70,6 +70,11 @@ export function handler(verify=google,now=Date.now){
       const me=await sql('SELECT place,best FROM standings WHERE uid=?',uid).first();
       return send({...saved,...me});
     }
+    if(path==='/elo'){
+      const {results}=await sql('SELECT place,name,elo,games,wins,draws,uid=? AS mine FROM elo_board ORDER BY place,name,uid LIMIT 100',uid).all();
+      const me=await sql('SELECT place,elo,games,wins,draws FROM elo_board WHERE uid=?',uid).first();
+      return send({results,me:me||{elo:1000,games:0,wins:0,draws:0}});
+    }
     if(path==='/board'){
       const {results}=await sql('SELECT place,name,best,games,uid=? AS mine FROM standings ORDER BY place,name,uid LIMIT 100',uid).all();
       const me=await sql('SELECT place,best,games FROM standings WHERE uid=?',uid).first();

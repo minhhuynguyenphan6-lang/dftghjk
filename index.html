@@ -65,6 +65,8 @@ details{background:#ffffff40;border-radius:8px;padding:10px 14px}summary{font-we
     <label>Đối thủ 2 <select id="op2"></select><small id="op2d"></small></label></div>
     <div class="seg" id="lv" role="group" aria-label="Độ mạnh của robot máy"><button data-a="e">Dễ</button><button data-a="m">Vừa</button><button data-a="h">Mạnh</button><button data-a="x">Rất mạnh</button><button data-a="c">Vô địch</button></div></details>
   <section id="net"><h2>Chơi cùng đồng đội</h2>
+    <button id="duelOpen" class="pri">Elo 1v1 · Ghép trận / Tạo phòng</button>
+    <p class="sub">Phòng thường 4 số bên dưới không tính Elo.</p>
     <label class="fld">Tên của bạn <input id="nick" type="text" maxlength="14" autocomplete="off" placeholder="Ví dụ: Huy"></label>
     <div class="row2"><button id="rnew" class="dk" disabled>Tạo phòng</button><input id="rcode" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Mã phòng" aria-label="Mã phòng 4 chữ số"><button id="rgo" class="dk" disabled>Vào phòng</button></div>
     <p id="netst" role="status">Đang nối…</p><div id="rlist"></div></section>
@@ -200,6 +202,23 @@ body.tch #goal{top:auto;bottom:14px;left:50%;transform:translateX(-50%);width:ca
 </article></dialog>
 <script src="rank-config.js"></script>
 <script src="rank.js"></script>
+<dialog id="duelDialog" aria-labelledby="duelTitle">
+<header><button id="duelClose" aria-label="Đóng">×</button><h2 id="duelTitle">Elo 1v1</h2>
+<p>120 giây · 1.000 Elo khởi điểm · Không có bot</p></header>
+<article><strong id="duelMe"></strong>
+<p>Hai cách chơi dùng chung Elo. Trận tự bắt đầu khi đủ hai người. Rời sau đếm ngược tính thua.</p>
+<button id="duelLogin" class="pri">Đăng nhập Google</button>
+<p id="duelMsg" role="status"></p>
+<div id="duelActions" hidden>
+<button data-duel="random" class="pri">Ghép ngẫu nhiên</button>
+<button data-duel="create" class="dk">Tạo phòng Elo</button>
+<input id="duelCode" inputmode="numeric" placeholder="Mã 6 chữ số" aria-label="Mã phòng Elo" maxlength="6">
+<button data-duel="join" class="dk">Vào phòng</button></div>
+<button id="duelCancel" hidden>Hủy chờ</button>
+<nav><strong>Top 100 Elo</strong><button id="duelRefresh">Làm mới</button></nav>
+<table><thead><tr><th>Hạng</th><th>Người chơi</th><th>Elo</th><th>Trận</th></tr></thead><tbody id="duelRows"></tbody></table>
+</article></dialog>
+<script src="duel.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

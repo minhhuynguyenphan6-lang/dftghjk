@@ -289,7 +289,7 @@ const KEYS = [['Di chuyển', 'Cần trái', 'W A S D'], ['Xoay robot', 'Cần p
 function clearKeyboard(){ for(const key in K) K[key]=0; T.tap=0; }
 const bindings=window.createBindings(KEYS,clearKeyboard,()=>{if(mode)NET.ui()});
 addEventListener('keydown',e=>{
-  if(!mode || $('ranking').open || $('bindings').open || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable)return;
+  if(!mode || $('duelDialog').open || $('ranking').open || $('bindings').open || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable)return;
   const key=bindings.resolve(e.code);
   if(!key)return;
   if(!$('pau').classList.contains('hide') && !['KeyP','Escape'].includes(key))return;
@@ -342,6 +342,12 @@ function vsTick() {
 function endVs() {
   over = true; S.run = false; const a = set.al, b = foe(a), pk = al => S.rbs.filter(r => r.al === al && parked(r)).length, A = total(a) + pk(a) * 5, B = total(b) + pk(b) * 5, w = A > B ? 'Thắng' : A < B ? 'Thua' : 'Hòa', o = best['w' + mode.id] || [0, 0]; o[1]++; if (A > B) o[0]++; best['w' + mode.id] = o; save('best', best);
   $('e1').textContent = `${w} ${A} – ${B}`; $('e2').textContent = `Đã thắng ${o[0]} trong ${o[1]} trận trên máy này. ${NET.on ? '' : 'Mức ' + LV[set.lv].n.toLowerCase() + '.'}`;
+  if(NET.rated){
+    $('mn2').disabled=true;
+    $('e2').textContent='Đang xác nhận điểm Elo…';
+    NET.rated.score=a==='R'?[A,B]:[B,A];
+    if(NET.cl)NET.rated.send({confirm:NET.rated.score});
+  }
   const L = [['Lật HIVE', `${S.hive[a].tips} – ${S.hive[b].tips}`], ['Bóng còn trong CELL', `${cellBalls(a)} – ${cellBalls(b)}`], ['Robot đỗ đúng ô', `${pk(a)} – ${pk(b)}`]]; for (const r of S.rbs) L.push([(r === S.rb && !NET.spec ? 'Bạn' : (r.al === a ? 'Đồng minh, ' : 'Đối thủ, ') + (r.nm || spec(r).n)), `trúng ${r.n.in}/${r.n.sh}`]);
   L.push(['Va chạm mạnh', S.st.hits]); $('e3').replaceChildren(...L.flatMap(([p, q]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = p; y.textContent = q; return [x, y]; })); $('end').classList.remove('hide'); $('re2').focus(); list();
 }
@@ -619,10 +625,23 @@ const NET = (() => {
   function begin(l) { const L = l.L.slice(0, 4).filter(x => Array.isArray(x) && (x[0] === 'R' || x[0] === 'B') && SPEC[x[1]]).map(x => [x[0], x[1], str(x[2], 64), str(x[3])]); if (!L.length) return; list = { id: l.id, L }; const m = L.find(x => x[2] === me); N.spec = !m; set.al = (m || L[0])[0]; sync(); bufs = []; hist = []; lastQ = -1; BM.clear(); seq = 0; endd = false; pub({ m: l.id, i: null }); $('rmd').classList.add('hide'); start('net'); }
   N.build = () => { reset({}); const c = { R: 0, B: 0 }, P = [[-.45, -1.5, 90], [-1.5, -.15, 0]]; const A = list.L.map(([al, k, id, nm], i) => { const p = P[c[al]++ % 2], m = al === 'R' ? 1 : -1, r = newRobot(p[0] * m, p[1] * m, p[2] * D + (m < 0 ? Math.PI : 0)); r.al = al; r.k = k; r.sp = SPEC[k]; r.lv = set.lv; r.ix = r.si = i; r.peer = id && id !== me ? id : ''; r.hum = !!id; r.nm = nm; for (let j = 0; j < 4; j++) r.held.push(RB.path - .1 - j * .075); return r; });
     const mine = A.find(r => list.L[r.si][2] === me) || A[0]; S.rb = mine; S.rbs = [mine, ...A.filter(r => r !== mine)]; };
-  N.back = quiet => { if (isHost) { list = null; hs.ph = 'l'; pub({ l: null, s: null, m: 0 }); decide(); } else { if (list) skip = list.id; list = null; pub({ m: 0, i: null }); } home(); N.spec = false; $('rmd').classList.remove('hide'); room(); if (quiet) say('Chủ phòng đã kết thúc trận.'); };
-  N.ui = () => { const h = N.on && !isHost; for (const i of ['re1', 're2']) $(i).classList.toggle('hide', h); for (const i of ['mn1', 'mn2']) $(i).textContent = N.on ? 'Về phòng' : i === 'mn1' ? 'Về trang đầu' : 'Bài khác'; $('paut').textContent = N.on ? 'Trận chung vẫn chạy trong lúc bảng này mở.' : 'Bấm ' + bindings.describe(13) + ' hoặc Start để chạy tiếp.'; $('pauh').textContent = N.on ? 'Trận chung' : 'Tạm dừng'; };
+  N.back = quiet => {
+    if(N.rated){
+      if($('mn2').disabled)return;
+      if(!over&&!confirm('Rời trận Elo sẽ bị tính thua sau đếm ngược. Rời trận?'))return;
+      N.rated.close();N.rated=null;N.leave();N.ui();duels.open();return;
+    }
+    if (isHost) { list = null; hs.ph = 'l'; pub({ l: null, s: null, m: 0 }); decide(); } else { if (list) skip = list.id; list = null; pub({ m: 0, i: null }); } home(); N.spec = false; $('rmd').classList.remove('hide'); room(); if (quiet) say('Chủ phòng đã kết thúc trận.'); };
+  N.ui = () => {
+    if(N.rated){
+      for(const id of ['re1','re2'])$(id).classList.add('hide');
+      $('mn1').textContent='Bỏ cuộc';$('mn2').textContent='Xem Elo';
+      $('paut').textContent='Trận Elo vẫn chạy. Rời trận sẽ bị tính thua.';
+      $('pauh').textContent='Elo 1v1';return;
+    }
+    const h = N.on && !isHost; for (const i of ['re1', 're2']) $(i).classList.toggle('hide', h); for (const i of ['mn1', 'mn2']) $(i).textContent = N.on ? 'Về phòng' : i === 'mn1' ? 'Về trang đầu' : 'Bài khác'; $('paut').textContent = N.on ? 'Trận chung vẫn chạy trong lúc bảng này mở.' : 'Bấm ' + bindings.describe(13) + ' hoặc Start để chạy tiếp.'; $('pauh').textContent = N.on ? 'Trận chung' : 'Tạm dừng'; };
   /* --- máy chủ phòng: nhận cần lái --- */
-  N.input = (r, dt) => { const p = peers().find(o => o.peer === r.peer), i = p && list && p.presence.m === list.id ? p.presence.i : null; if (!Array.isArray(i)) { r.hum = false; r.lv = 'm'; return drive(r, dt); } r.hum = true;
+  N.input = (r, dt) => { const p = peers().find(o => o.peer === r.peer), i = p && list && p.presence.m === list.id ? p.presence.i : null; if (!Array.isArray(i)) { if(N.rated)return {f:0,l:0,w:0,tl:0}; r.hum = false; r.lv = 'm'; return drive(r, dt); } r.hum = true;
     const f = k => cl(num(i[k]) / 100, -1, 1), b = num(i[3]) | 0; if (i[7] !== r.sq) { r.sq = i[7]; r.sqT = performance.now(); } r.aim = !!(b & 16); r.armUp = !!(b & 32); r.flyOn = !!(b & 64); r.man = cl(num(i[6], 600) / 100, 3, 9); let tap = 0; if (r.tp == null) r.tp = i[4]; else if (i[4] !== r.tp) { r.tp = i[4]; tap = 1; r.pf = false; }
     return { f: f(0), l: f(1), w: f(2), intake: b & 1, fire: b & 2 || tap, rev: b & 4, slow: b & 8, fc: !!(b & 128), tl: f(5) }; };
   /* --- máy chủ phòng: gửi hình 25 lần mỗi giây --- */
@@ -642,7 +661,7 @@ const NET = (() => {
   const lp = (a, b, f) => a + (b - a) * f;
   N.client = (dt, u) => {
     const now = performance.now(), L = bufs[bufs.length - 1]; late += dt; if (!L) { goal('Đang chờ chủ phòng', 'Hình trận đấu sẽ hiện ngay khi có tín hiệu.'); return; } if (late > 2 && !over) goal('Mất tín hiệu từ chủ phòng', 'Chủ phòng cần giữ trang này mở và hiện trên màn hình.');
-    if (late > 8 && !hostP()) { N.leave(); netSt('Chủ phòng đã thoát nên trận dừng.', 'no'); return; }
+    if (!N.rated && late > 8 && !hostP()) { N.leave(); netSt('Chủ phòng đã thoát nên trận dừng.', 'no'); return; }
     const e = $('cd'), w = Math.ceil(L.s.w); if (L.s.w > .02 && !S.run) { if (e.textContent !== String(w)) sfx('tick'); e.classList.remove('hide'); e.textContent = w; } else if (!S.run && !over) { e.classList.add('hide'); S.run = true; sfx('ok'); }
     clock = L.s.c + Math.min(.3, late) * (S.run ? 1 : 0);
     // cần lái
@@ -654,6 +673,34 @@ const NET = (() => {
     ['R', 'B'].forEach((k, i) => { S.hive[k].phi = lp(num(a.s.h[i][0]), num(b.s.h[i][0]), f) / 1000; });
     const out = []; for (const z of b.B) { const y = a.M.get(z[0]) || z; let o = BM.get(z[0]); if (!o) { o = ball(z[1], z[2], z[3], z[4]); BM.set(z[0], o); } if (o.k !== z[1]) { o.k = z[1]; o.r = z[1] ? NEC.r : POL.r; } const far = Math.hypot(z[2] - y[2], z[3] - y[3], z[4] - y[4]) > .9, F = far ? 1 : f, X2 = lp(y[2], z[2], F), Y2 = lp(y[3], z[3], F), Z2 = lp(y[4], z[4], F); o.vx = dt ? (X2 - o.x) / dt : 0; o.vy = dt ? (Y2 - o.y) / dt : 0; o.x = X2; o.y = Y2; o.z = Z2; out.push(o); } S.balls = out;
     if (L.s.e && !over) { clock = limit; cellNow = cellBalls(); sfx('end'); endVs(); } };
+  N.duel=(data,send,close)=>{
+    me=data.side;isHost=me==='R';N.on=true;N.cl=!isHost;N.spec=false;
+    N.rated={send,close};bot=false;S.pause=false;N.fin=null;
+    const enemy={peer:foe(me),kind:'viewer',presence:{m:data.match}};
+    g={peers:()=>[enemy],leave:async()=>{},presence:async p=>{
+      if(p.i)send({i:p.i});
+      if(p.s)send({s:p.s,score:p.s.e?N.rated.score:undefined});
+    }};
+    lastQ=-1;late=0;dT=null;hist=[];bufs=[];lastI='';seq=0;iT=0;BM.clear();q=0;sT=0;
+    const L=data.players.map((p,i)=>[i?'B':'R','own',i?'B':'R',p.name+' · '+p.elo]);
+    list={id:data.match,L};set.al=me;sync();start('net');
+    return packet=>{
+      if(!N.rated||list?.id!==data.match)return;
+      if(packet.i)enemy.presence.i=packet.i;
+      if(packet.s)recv(packet.s);
+      if(!packet.ended)return;
+      $('mn2').disabled=false;
+      if(!over){
+        over=true;S.run=false;$('cd').classList.add('hide');
+        $('e1').textContent=packet.reason==='forfeit'?'Thắng do đối thủ rời trận':'Trận đã dừng';
+        $('e3').replaceChildren();$('end').classList.remove('hide');
+      }
+      $('pau').classList.add('hide');
+      $('e2').textContent=packet.reason==='lost'?'Mất kết nối. Kiểm tra lại bảng Elo.':
+        ['played','forfeit'].includes(packet.reason)?
+        packet.elo+' Elo ('+(packet.change>=0?'+':'')+packet.change+')':'Trận chưa được xác nhận. Elo giữ nguyên.';
+    };
+  };
   N._ = { get peers() { return peers(); }, get hs() { return hs; }, get list() { return list; } }; return N;
 })();
 
@@ -667,6 +714,7 @@ function frame(now) {
   }
   draw(S.pause ? 0 : dt); if ((hudT -= dt) < 0 && mode) { hudT = .05; cellNow = cellBalls(); hud(); }
 }
-window.SIM = { SPEC, LV, NET, TAB, adv(sec, u) { u = Object.assign({ raw: 1, f: 0, l: 0, w: 0, tl: 0 }, u); S.run = true; waitT = -1; for (let i = 0; i < sec * 240 && !over; i++) { step(u, DT); clock += DT; if (mode && i % 4 === 0) mode.tick(DT * 4); } }, S, set, start, home, step, reset, autopilot, drive, addBots, total, parked, solve, bot: v => bot = mode?.id==='ranked' ? false : v, get mode() { return mode; } };
+window.SIM = { SPEC, LV, NET, TAB, adv(sec, u) { u = Object.assign({ raw: 1, f: 0, l: 0, w: 0, tl: 0 }, u); S.run = true; waitT = -1; for (let i = 0; i < sec * 240 && !over; i++) { step(u, DT); clock += DT; if (mode && i % 4 === 0) mode.tick(DT * 4); } }, S, set, start, home, step, reset, autopilot, drive, addBots, total, parked, solve, bot: v => bot = NET.rated || mode?.id==='ranked' ? false : v, get mode() { return mode; } };
+const duels=window.createDuels(ranking,NET.duel);
 NET.init(); TAB.init(); reset({ loose: 10 }); build(); list(); sync(); size(); $('load').remove(); requestAnimationFrame(frame);
 })();

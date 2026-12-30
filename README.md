@@ -36,3 +36,10 @@ Máy chủ dùng Cloudflare Worker ftc23321-ranking và SQLite trong Durable Obj
 
 ### Giới hạn
 Máy chủ kiểm tra Google, chủ trận, thời lượng và giới hạn thống kê, tự tính điểm và chỉ ghi mỗi trận một lần. Kết quả vật lý do trình duyệt báo về nên vẫn có thể bị sửa. Mức bảo vệ này phù hợp tập luyện nội bộ. Trận quá 30 phút kể cả tạm dừng bị từ chối. Để dùng cho giải có thưởng cần kiểm chứng lại diễn biến trận ở máy chủ.
+
+## Elo 1v1
+Mở Elo 1v1 trong Chơi cùng đồng đội, đăng nhập Google và chọn Ghép ngẫu nhiên hoặc Tạo phòng Elo. Gửi mã 6 số cho đối thủ nhập ở Vào phòng. Trận bắt đầu tự động khi có hai tài khoản khác nhau. Hủy chờ miễn phí. Phòng thường 4 chữ số, bài tập và Ranking đơn không tính Elo.
+
+Mỗi người bắt đầu với 1.000 Elo. Hệ số K bằng 32, kết quả thắng bằng 1, hòa bằng 0,5 và thua bằng 0. Khi hai người ngang điểm, thắng được 16, thua mất 16. Hòa trước đối thủ mạnh hơn vẫn có thể tăng điểm. Thoát sau 3 giây đếm ngược hoặc mất kết nối bị xử thua. Máy chủ đóng kết nối im lặng quá 20 giây và hủy trận kéo dài quá 10 phút.
+
+Ghép và chuyển dữ liệu qua WebSocket /duel. Máy đỏ mô phỏng vật lý, máy xanh xác nhận điểm từ trạng thái cuối. Máy chủ đối chiếu hai kết quả và ghi Elo trong một giao dịch SQLite. Kết quả lệch bị hủy. Cơ chế này dành cho nhóm tập luyện, chưa chống được sửa mô phỏng ở máy chủ phòng hoặc thông đồng. Phiên đấu đang chạy có thể bị ngắt khi triển khai lại Worker. Dữ liệu Elo đã ghi được giữ trong SQLite.

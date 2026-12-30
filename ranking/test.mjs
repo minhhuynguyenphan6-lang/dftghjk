@@ -49,3 +49,30 @@ test('identity, match validation, replay, personal best, ties and logout',async(
  await call('logout',a);
  assert.equal((await call('start',a)).status,401);
 });
+import {Arena,eloDelta} from './arena.js';
+test('Elo random and private share scores and reject duplicates',()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));
+ const arena=new Arena({sql:{exec:(q,...a)=>({toArray:()=>db.prepare(q).all(...a)})},transactionSync:fn=>fn()});
+ function join(uid,action,code){
+   db.prepare('INSERT OR IGNORE INTO players VALUES (?,?)').run(uid,uid);
+   db.prepare('INSERT OR IGNORE INTO sessions VALUES(?,?,?)').run(uid,uid,Date.now()+999999);
+   const p={ws:{send:m=>p.lastMessage=JSON.parse(m),close:()=>{}}};
+   arena.join(p,{token:uid,action,code});return p;
+ }
+ const waiting=join('a','random');
+ assert.equal(join('a','random').closed,true);
+ arena.drop(waiting);assert.equal(arena.queue.size,0);
+ const host=join('a','create');assert.equal(join('b','join','000000').closed,true);
+ const guest=join('b','join',host.code);
+ assert.equal(host.game,guest.game);
+ arena.end(host.game,[45,20],'played');
+ arena.end(host.game,[0,20],'played');
+ assert.equal(host.lastMessage.elo,1016);assert.equal(guest.lastMessage.elo,984);
+ const a=join('a','random'),b=join('b','random');
+ assert.equal(a.game,b.game);assert.equal(a.elo,1016);
+ arena.end(a.game,null,'invalid');
+ assert.equal(db.prepare('SELECT SUM(games) n FROM ratings').get().n,2);
+ assert.equal(eloDelta(1000,1000,0.5),0);
+ assert.ok(eloDelta(800,1200,1)>16);
+});
