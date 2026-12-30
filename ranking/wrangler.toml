@@ -1,0 +1,12 @@
+name = "ftc23321-ranking"
+main = "worker.js"
+compatibility_date = "2025-11-01"
+
+[vars]
+ORIGINS = "http://localhost:8080,https://minhhuynguyenphan6-lang.github.io"
+GOOGLE_CLIENT_ID = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ftc23321-ranking"
+database_id = "00000000-0000-0000-0000-000000000000"

@@ -1,0 +1,18 @@
+#rankOpen{background:#172941;color:white;margin-top:10px;max-width:100%;overflow-wrap:anywhere}
+#ranking{color:#192942;background:white;border:0;border-radius:18px;width:min(580px,94vw);max-height:90dvh;padding:0;box-shadow:0 30px 90px #06182b55}
+#ranking::backdrop{background:#071427b8;backdrop-filter:blur(4px)}
+#ranking header{background:#152941;color:white;padding:20px 22px;border-top:5px solid var(--or)}
+#ranking h2{font-size:23px;margin:0;color:white}
+#ranking p,#rankResult p{margin:6px 0;font-size:14px}
+#rankClose{float:right;background:#ffffff19;color:white;font-size:20px;width:44px}
+#ranking article{padding:18px}
+#ranking nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#ranking [hidden],#rankResult[hidden]{display:none!important}
+#ranking button:disabled{opacity:.46;cursor:default}
+#rankPlayer{font-weight:800;overflow-wrap:anywhere}
+#rankNotice{color:#9e4104}
+#ranking table{width:100%;border-collapse:collapse;font-size:14px}
+#ranking th,#ranking td{text-align:left;padding:9px 6px;border-bottom:1px solid #dee4ec;overflow-wrap:anywhere}
+#ranking th{background:#edf2f8}
+#ranking .mine{background:#fff0dc;font-weight:800}
+#rankResult{margin-bottom:14px}

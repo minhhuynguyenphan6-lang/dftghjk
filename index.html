@@ -18,6 +18,7 @@ button{cursor:pointer;border:0;border-radius:8px;min-height:44px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="bindings.css">
+<link rel="stylesheet" href="rank.css">
 </head>
 <body>
 <canvas id="gl" aria-label="Khung nhìn 3D của sân đấu"></canvas>
@@ -55,7 +56,7 @@ details{background:#ffffff40;border-radius:8px;padding:10px 14px}summary{font-we
 @media(max-width:600px){#menu{padding:20px 18px 28px}}@media(max-width:420px){.row2{grid-template-columns:1fr 1fr}#rnew{grid-column:1/3}}
 </style>
 <main id="menu">
-  <header><h1>23321 FPT Đà Nẵng</h1><p class="sub">Mô phỏng tập lái robot, mùa giải BIOBUZZ</p><button class="dk" data-bindings>⌨　Cài đặt bàn phím</button></header>
+  <header><h1>23321 FPT Đà Nẵng</h1><p class="sub">Mô phỏng tập lái robot, mùa giải BIOBUZZ</p><button class="dk" data-bindings>⌨　Cài đặt bàn phím</button> <button id="rankOpen" class="dk">Ranking đơn</button></header>
   <p id="load">Đang dựng sân và robot…</p>
   <section><h2>Đội của bạn</h2><div class="seg" id="al"><button data-a="R">Liên minh đỏ</button><button data-a="B">Liên minh xanh</button></div></section>
   <details id="rdt"><summary>Chọn robot khi đấu<span id="rsum"></span></summary><div id="rbs">
@@ -138,7 +139,7 @@ body.tch #goal{top:auto;bottom:14px;left:50%;transform:translateX(-50%);width:ca
     <div id="tbn"><button data-b="intake">Hút</button><button data-b="fire">Bắn</button><button data-b="fly">Bánh bắn</button><button data-b="aim">Tự ngắm</button></div></div>
 </div>
 <div id="pau" class="dlg hide"><div><h2 id="pauh">Tạm dừng</h2><p id="paut">Bấm P hoặc Start để chạy tiếp.</p><div class="row" style="margin-top:16px"><button class="dk" data-bindings>Bàn phím</button><button class="pri" id="go1">Chạy tiếp</button><button id="re1">Làm lại</button><button id="mn1">Về trang đầu</button></div></div></div>
-<div id="end" class="dlg hide"><div><h2 id="e1"></h2><p id="e2" style="margin:0"></p><dl id="e3"></dl><div class="row"><button class="pri" id="re2">Làm lại</button><button id="mn2">Bài khác</button></div></div></div>
+<div id="end" class="dlg hide"><div><h2 id="e1"></h2><p id="e2" style="margin:0"></p><dl id="e3"></dl><section id="rankResult" hidden><p role="status" id="rankStatus"></p><button class="dk" id="rankView">Xem bảng xếp hạng</button></section><div class="row"><button class="pri" id="re2">Làm lại</button><button id="mn2">Bài khác</button></div></div></div>
 
 <style>
 #rmd>div{width:min(560px,100%)}#rmd header{display:flex;justify-content:space-between;align-items:center;gap:12px}#rmd h2 b{color:var(--or);-webkit-text-stroke:.5px var(--ink);font-variant-numeric:tabular-nums}
@@ -186,6 +187,19 @@ body.tch #goal{top:auto;bottom:14px;left:50%;transform:translateX(-50%);width:ca
 </dialog>
 <script src="bindings.js"></script>
 <script src="arena.js"></script>
+<dialog id="ranking" aria-labelledby="rankTitle">
+<header><button id="rankClose" aria-label="Đóng">×</button><h2 id="rankTitle">Ranking đơn</h2>
+<p>1 robot · 120 giây · Xếp theo điểm cao nhất</p></header>
+<article>
+<div id="rankPlayer"></div><p>Tên Google và thành tích sẽ hiển thị với người chơi đã đăng nhập. Điểm bằng nhau cùng hạng.</p>
+<div id="rankLogin"></div>
+<p id="rankNotice" role="status"></p>
+<nav><button class="pri" id="rankStart" disabled>Vào trận</button><button class="dk" id="rankRetry" hidden>Gửi lại</button><button id="rankRefresh" disabled>Làm mới</button><button id="rankLogout" hidden>Đăng xuất</button></nav>
+<p id="rankMine"></p>
+<table aria-label="100 người dẫn đầu"><thead><tr><th>Hạng</th><th>Người chơi</th><th>Điểm</th><th>Trận</th></tr></thead><tbody id="rankRows"></tbody></table>
+</article></dialog>
+<script src="rank-config.js"></script>
+<script src="rank.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
