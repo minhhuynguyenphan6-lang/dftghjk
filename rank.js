@@ -110,7 +110,7 @@ window.createRanking = function(play) {
   };
   return {open,token:()=>session?.token,elo:()=>post("elo"),finish(stats){
     if(!active)return;
-    pending={id:active.id,tips:stats.tips,balls:stats.cell,park:Number(!!stats.park)};
+    pending={id:active.id,tips:stats.tips,balls:stats.cell,garden:stats.garden,flower:stats.flower,bottom:stats.bottom,park:Number(!!stats.park)};
     active=null;submit();
   }};
 };

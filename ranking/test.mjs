@@ -68,11 +68,31 @@ test('Elo random and private share scores and reject duplicates',()=>{
  assert.equal(host.game,guest.game);
  arena.end(host.game,[45,20],'played');
  arena.end(host.game,[0,20],'played');
- assert.equal(host.lastMessage.elo,1016);assert.equal(guest.lastMessage.elo,984);
+ assert.equal(host.lastMessage.elo,1018);assert.equal(guest.lastMessage.elo,982);
  const a=join('a','random'),b=join('b','random');
- assert.equal(a.game,b.game);assert.equal(a.elo,1016);
+ assert.equal(a.game,b.game);assert.equal(a.elo,1018);
  arena.end(a.game,null,'invalid');
  assert.equal(db.prepare('SELECT SUM(games) n FROM ratings').get().n,2);
  assert.equal(eloDelta(1000,1000,0.5),0);
  assert.ok(eloDelta(800,1200,1)>16);
+});
+
+import {ratingChange} from './arena.js';
+test('Raw lead and discipline use separate terms',()=>{
+ assert.equal(ratingChange(1000,1000,1,[45,20,0,0]).delta,18);
+ assert.equal(ratingChange(1000,1000,1,[45,40,20,0]).delta,16);
+ assert.equal(ratingChange(1000,1000,1,[45,20,0,20]).delta,18);
+ assert.equal(ratingChange(1000,1000,0,[20,45,20,0]).delta,-18);
+ assert.equal(ratingChange(1000,1000,1,[140,0,0,0]).delta,22);
+ assert.equal(ratingChange(1000,1000,.5,[30,30,20,0]).delta,-2);
+});
+test('Solo bonus survives retry and is included in standings',async()=>{
+ const {call,advance}=fixture();
+ const a=(await call('login','',{credential:'one'})).token;
+ const {id}=await call('start',a);advance();
+ const stats={id,tips:1,balls:2,park:1,flower:6,bottom:5,garden:4};
+ assert.equal((await call('finish',a,{...stats,flower:3})).status,400);
+ assert.equal((await call('finish',a,stats)).points,44);
+ assert.equal((await call('finish',a,{...stats,garden:12})).points,44);
+ assert.equal((await call('board',a)).me.best,44);
 });

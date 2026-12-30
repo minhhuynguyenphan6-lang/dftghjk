@@ -14,7 +14,7 @@ const HV = { z: 1.1163, x: 12.75 * IN, a0: 9.24 * IN, a1: 21.457 * IN, w: 10.04 
 const TIP_MASS = .196;                 // 8 POLLEN, hoặc 3 NECTAR + 3 POLLEN
 const FLOW = [[-23.392, 68.042, 0, -1], [68.042, 23.392, -1, 0], [23.392, -68.042, 0, 1], [-68.042, -23.392, 1, 0]].map(f => ({ x: f[0] * IN, y: f[1] * IN, nx: f[2], ny: f[3] }));
 const LEGS = []; for (const sx of [-1, 1]) for (const sy of [-1, 1]) LEGS.push([sx * 23.9 * IN, sy * 18.55 * IN, .014, sx * 12.64 * IN, sy * .515 * IN, 1.043]);
-const LOADZ = { R: [-HALF, -1.501, .607, 1.184], B: [1.501, HALF, -1.184, -.607] };
+const LOADZ = { R: [-HALF, -HALF+11*IN, .8955-11.5*IN, .8955+11.5*IN], B: [HALF-11*IN, HALF, -.8955-11.5*IN, -.8955+11.5*IN] };
 const RB = { hl: .18, hw: .174, nose: .232, tx: -.0515, ex: .049, ez: .317, lensZ: .4167, cap: 4, path: .6 };
 // đường tâm bóng trong robot (tiến, cao), lấy từ mô phỏng máng của đội
 const BP = [[.206, .036], [.137, .052], [.082, .052], [.04, .056], [.012, .072], [-.009, .097], [-.026, .118], [-.044, .144], [-.06, .17], [-.068, .191], [-.072, .212], [-.054, .244], [-.035, .275], [-.008, .31]];
@@ -31,6 +31,11 @@ let bid = 0; function ball(k, x, y, z) { return { id: bid = (bid + 1) % 4096, k,
 const toBody = (h, x, y, z) => { const c = Math.cos(h.phi), s = Math.sin(h.phi); z -= HV.z; return [x - h.x, y * c + z * s, -y * s + z * c]; };
 const toWorld = (h, w, a, b) => { const c = Math.cos(h.phi), s = Math.sin(h.phi); return [w + h.x, a * c - b * s, a * s + b * c + HV.z]; };
 function reset(opt = {}) {
+  S.pinWarnings={R:0,B:0};
+  S.pin=BioRules.pins(al=>{
+    S.pinWarnings[al]++;
+    if(al===set.al)toast('G421 · Nhả đối thủ trước khi bị phạt!', 'bad');
+  }); S.fouls={R:{G410:0,G421:0},B:{G410:0,G421:0}}; S.settled=false;
   S.t = 0; S.balls = []; S.st = { shots: 0, in: 0, tips: 0, hits: 0, coll: 0, dist: 0 };
   S.hive = { R: { x: -HV.x, phi: -30 * D, side: -1, tip: 0, tips: 0, c: 'R' }, B: { x: HV.x, phi: 30 * D, side: 1, tip: 0, tips: 0, c: 'B' } };
   const m = mir(), p = opt.pose || [-.45, -1.5, 90 * D];
@@ -70,6 +75,7 @@ function stepRobot(r, u, dt) {
   let f = u.f, l = u.l; if ((me ? set.fc : u.fc) && !u.raw) { const a = (r.al === 'R' ? 0 : Math.PI) - r.th, c = Math.cos(a), s = Math.sin(a), q = f; f = q * c - l * s; l = q * s + l * c; }
   const sum = Math.max(1, Math.abs(f) + Math.abs(l) + Math.abs(u.w)); f = f / sum * vm; l = l / sum * vm * .85; const w = u.w / sum * wm;
   const c = Math.cos(r.th), s = Math.sin(r.th), tx = f * c - l * s, ty = f * s + l * c, ex = tx - r.vx, ey = ty - r.vy, e = Math.hypot(ex, ey), mx = ACC * dt;
+  r.cmdX=tx;r.cmdY=ty;
   if (e > mx) { r.vx += ex / e * mx; r.vy += ey / e * mx; } else { r.vx = tx; r.vy = ty; }
   r.w += cl(w - r.w, -ACC * 5 * dt, ACC * 5 * dt); r.x += r.vx * dt; r.y += r.vy * dt; r.th = wrap(r.th + r.w * dt); if (me) S.st.dist += Math.hypot(r.vx, r.vy) * dt;
   const bf = r.vx * c + r.vy * s, bl = -r.vx * s + r.vy * c; [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach((p, i) => r.wh[i] += (bf - p[0] * p[1] * bl - p[1] * r.w * .26) / .052 * dt);
@@ -155,7 +161,7 @@ function hitCell(b, h, dt) {
 function hitCap(b, x0, y0, z0, x1, y1, z1, R) { const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, t = cl(((b.x - x0) * dx + (b.y - y0) * dy + (b.z - z0) * dz) / (dx * dx + dy * dy + dz * dz), 0, 1); let nx = b.x - x0 - t * dx, ny = b.y - y0 - t * dy, nz = b.z - z0 - t * dz; const d = Math.hypot(nx, ny, nz); if (d >= R + b.r || d < 1e-6) return; nx /= d; ny /= d; nz /= d; const p = R + b.r - d; b.x += nx * p; b.y += ny * p; b.z += nz * p; const vn = b.vx * nx + b.vy * ny + b.vz * nz; if (vn < 0) { b.vx -= 1.4 * vn * nx; b.vy -= 1.4 * vn * ny; b.vz -= 1.4 * vn * nz; } }
 let necT = 0;
 function stepBalls(dt) {
-  for (const r of S.rbs) { r._c = Math.cos(r.th); r._s = Math.sin(r.th); r._on = r.roll > 0 && r.arm < .3; }
+  for (const r of S.rbs) { r._c = Math.cos(r.th); r._s = Math.sin(r.th); r._on = !S.settled && r.roll > 0 && r.arm < .3; }
   for (const b of S.balls) {
     if (b.fl >= 0) continue; if (b.q > 0) b.q -= dt;
     const sp = Math.hypot(b.vx, b.vy, b.vz), fc = b.z - b.r < .004;
@@ -165,7 +171,22 @@ function stepBalls(dt) {
     if (Math.abs(b.x) > 1.9 || Math.abs(b.y) > 1.9) if (b.z < .06) { b.out = (b.out || 0) + dt; if (b.out > 1.5) { b.x = cl(b.x, -1.7, 1.7); b.y = cl(b.y, -1.7, 1.7); b.vx = b.vy = 0; b.z = .05; b.out = 0; b.shot = 0; } }
     if (b.z > .7) { hitCell(b, S.hive.R, dt); hitCell(b, S.hive.B, dt); }
     if (Math.abs(b.x) < .72 && Math.abs(b.y) < .56) { for (const L of LEGS) hitCap(b, ...L, .013); hitCap(b, -.32, 0, 1.06, .32, 0, 1.06, .03); if (b.z < .1) for (const g of [-1, 1]) hitCap(b, g * .603, -.49, .028, g * .603, .49, .028, .027); }
-    for (const f of FLOW) if (Math.abs(b.x - f.x) < .13 && Math.abs(b.y - f.y) < .13) hitCap(b, f.x, f.y, 0, f.x, f.y, .52, .07);
+    for (const [k,f] of FLOW.entries()) {
+      const radial=Math.hypot(b.x-f.x,b.y-f.y);
+      if(radial>.13)continue;
+      const rim=.546+b.r;
+      if(b.vz<0 && b.z<=rim && b.z-b.vz*dt>=rim && radial+b.r<=.0508){
+        const stack=S.balls.filter(o=>o.fl===k);
+        const z=stack.reduce((top,o)=>Math.max(top,o.z+o.r),0)+b.r;
+        if(z<=rim){
+          Object.assign(b,{fl:k,x:f.x,y:f.y,z,vx:0,vy:0,vz:0});
+          if(b.k && b.by && limit-clock>60 && BioRules.inFlower(b,f))major(b.by.al,'G410');
+          break;
+        }
+      }
+      hitCap(b,f.x,f.y,0,f.x,f.y,.476,.07);
+    }
+    if(b.fl>=0)continue;
     for (const p of posts) hitCap(b, p[0], p[1], 0, p[0], p[1], .3, .02);
     // robot
     if (b.z < .46) for (const r of S.rbs) { const c = r._c, s = r._s, on = r._on, me = r === S.rb, bo = r.sp && r.sp.both, dx = b.x - r.x, dy = b.y - r.y; if (b.z < .46 && Math.abs(dx) < .34 && Math.abs(dy) < .34) {
@@ -177,14 +198,14 @@ function stepBalls(dt) {
       const F = r.arm < .5 && !(on && !b.k && r.held.length < RB.cap) ? RB.nose : RB.hl, H = Math.abs(f) < RB.hl ? .3 : .2; if (b.z > H + b.r || b.shot === 1 && b.q > 0) continue;
       const qf = cl(f, -RB.hl, F), ql = cl(l, -RB.hw, RB.hw), ef = f - qf, el = l - ql, d = Math.hypot(ef, el);
       if (d < b.r) { let nf, nl, p; if (d > 1e-6) { nf = ef / d; nl = el / d; p = b.r - d; } else { const q = [[F - f, 1, 0], [f + RB.hl, -1, 0], [RB.hw - l, 0, 1], [l + RB.hw, 0, -1]].sort((i, j) => i[0] - j[0])[0]; nf = q[1]; nl = q[2]; p = q[0] + b.r; }
-        const nx = nf * c - nl * s, ny = nf * s + nl * c; b.x += nx * p; b.y += ny * p; const vn = (b.vx - r.vx + r.w * dy) * nx + (b.vy - r.vy - r.w * dx) * ny; if (vn < 0) { b.vx -= 1.2 * vn * nx; b.vy -= 1.2 * vn * ny; } }
+        const nx = nf * c - nl * s, ny = nf * s + nl * c; b.x += nx * p; b.y += ny * p; const vn = (b.vx - r.vx + r.w * dy) * nx + (b.vy - r.vy - r.w * dx) * ny; if (vn < 0) { b.by=r; b.vx -= 1.2 * vn * nx; b.vy -= 1.2 * vn * ny; } }
     } }
   }
   const B = S.balls; for (let i = 0; i < B.length; i++) { const a = B[i]; if (a.fl >= 0) continue; for (let j = i + 1; j < B.length; j++) { const b = B[j]; if (b.fl >= 0) continue; const x = b.x - a.x, R = a.r + b.r; if (x > R || x < -R) continue; const y = b.y - a.y; if (y > R || y < -R) continue; const z = b.z - a.z, d = Math.hypot(x, y, z); if (d >= R || d < 1e-6) continue;
     const nx = x / d, ny = y / d, nz = z / d, p = (R - d) / 2; a.x -= nx * p; a.y -= ny * p; a.z -= nz * p; b.x += nx * p; b.y += ny * p; b.z += nz * p; const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny + (b.vz - a.vz) * nz; if (vn < 0) { const J = -1.35 * vn / (1 / a.m + 1 / b.m); a.vx -= J / a.m * nx; a.vy -= J / a.m * ny; a.vz -= J / a.m * nz; b.vx += J / b.m * nx; b.vy += J / b.m * ny; b.vz += J / b.m * nz; } } }
   if (B.some(b => b.dead)) S.balls = B.filter(b => !b.dead);
   // lấy POLLEN ở chân FLOWER
-  for (const r of S.rbs) if (r._on && r.held.length < RB.cap && (r.fd = (r.fd || 0) - dt) < 0) for (let k = 0; k < 4; k++) { const f = FLOW[k], x = f.x - r.x, y = f.y - r.y, a = x * r._c + y * r._s, l = -x * r._s + y * r._c; if (a > .2 && a < .35 && Math.abs(l) < .1) { const q = S.balls.filter(b => b.fl === k); if (q.length) { q.sort((i, j) => i.z - j.z); S.balls.splice(S.balls.indexOf(q[0]), 1); q.slice(1).forEach(b => b.z -= .072); r.held.push(0); r.fd = .35; r.n.c++; if (r === S.rb) { S.st.coll++; sfx('pick'); } } } }
+  for (const r of S.rbs) if (r._on && r.held.length < RB.cap && (r.fd = (r.fd || 0) - dt) < 0) for (let k = 0; k < 4; k++) { const f = FLOW[k], x = f.x - r.x, y = f.y - r.y, a = x * r._c + y * r._s, l = -x * r._s + y * r._c; if (a > .2 && a < .35 && Math.abs(l) < .1) { const q = S.balls.filter(b => b.fl === k); if (q.length) { q.sort((i, j) => i.z - j.z); if(q[0].k)continue; S.balls.splice(S.balls.indexOf(q[0]), 1); q.slice(1).forEach(b => b.z -= .071); r.held.push(0); r.fd = .35; r.n.c++; if (r === S.rb) { S.st.coll++; sfx('pick'); } } } }
 }
 function stepHive(dt) {
   for (const h of [S.hive.R, S.hive.B]) {
@@ -197,10 +218,42 @@ function stepHive(dt) {
 const IDLE = { raw: 1, f: 0, l: 0, w: 0, tl: 0 };
 function step(u, dt) {
   S.t += dt; stepHive(dt); stepRobot(S.rb, u, dt); const L = S.rbs; for (let i = 1; i < L.length; i++) stepRobot(L[i], S.run && !over ? (L[i].peer ? NET.input(L[i], dt) : drive(L[i], dt)) : IDLE, dt);
-  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) clash(L[i], L[j]); stepBalls(dt);
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    const a=L[i],b=L[j],contact=clash(a,b);
+    if(S.run&&!over&&mode?.vs&&a.al!==b.al){
+      const dir=contact||0;
+      if(S.pin(a,b,dir,dt))major(a.al,'G421');
+      if(S.pin(b,a,-dir,dt))major(b.al,'G421');
+    }
+  }
+  stepBalls(dt);
 }
-const cellBalls = (al = set.al) => { const h = S.hive[al]; let n = 0; for (const b of S.balls) if (b.fl < 0 && b.z > .7) { const p = toBody(h, b.x, b.y, b.z), a = Math.abs(p[1]); if (a > HV.a0 && a < HV.a1 && Math.abs(p[0]) < HV.w && p[2] > HV.b0 && p[2] < HV.bt) n++; } return n; };
-const parked = (r = S.rb) => { const z = LOADZ[r.al]; return corners(r).some(p => r.x + p[0] > z[0] - .001 && r.x + p[0] < z[1] && r.y + p[1] > z[2] && r.y + p[1] < z[3]); };
+const cellBalls = (al = set.al) => { const h = S.hive[al]; let n = 0; for (const b of S.balls) if (b.fl < 0 && b.z > .7) { const p = toBody(h, b.x, b.y, b.z), a = p[1]*h.side; if (a > HV.a0 && a < HV.a1 && Math.abs(p[0]) < HV.w && p[2] > HV.b0 && p[2] < HV.bt) n++; } return n; };
+const parked=(r=S.rb)=>BioRules.overlap(r,LOADZ[r.al],RB);
+function major(al,rule){
+  if(!mode?.vs && !['match','ranked'].includes(mode?.id))return;
+  S.fouls[al][rule]++;
+  toast(rule+' · '+(al===set.al?'Đối thủ':'Đội bạn')+' +20',al===set.al?'bad':'good');
+}
+const foulPoints=al=>20*(S.fouls[al].G421+S.fouls[al].G410);
+function tally(al,field=BioRules.field(S.balls,FLOW)){
+  const {garden,flower,bottom}=field[al],cell=cellBalls(al),park=S.rbs.filter(r=>r.al===al&&parked(r)).length;
+  const bonus=garden+flower+bottom;
+  return {garden,flower,bottom,cell,park,bonus,points:S.hive[al].tips*20+cell*2+park*5+bonus+foulPoints(foe(al))};
+}
+// Stop motors at the horn. Finish airborne balls and the bistable HIVE motion.
+function settle(){
+  if(S.settled||NET.cl)return;
+  S.settled=true;
+  for(const r of S.rbs)r.vx=r.vy=r.w=r.roll=0;
+  let quiet=0;
+  for(let i=0;i<1440&&quiet<84;i++){
+    stepHive(DT);stepBalls(DT);
+    const active=S.hive.R.tip||S.hive.B.tip||S.balls.some(b=>b.fl<0&&Math.hypot(b.vx,b.vy,b.vz)>.055);
+    quiet=active?0:quiet+1;
+  }
+}
+
 
 /* ---------- 2b. Robot khác trên sân ---------- */
 // Thông số theo kiểu thiết kế mạnh của mùa, không phải bản sao CAD của đội nào. sg: độ tản khi bắn, feed: tốc độ chuyền
@@ -230,10 +283,15 @@ function clash(a, b) {
   const px = C.length ? C.reduce((t, p) => t + p[0], 0) / C.length : (a.x + b.x) / 2, py = C.length ? C.reduce((t, p) => t + p[1], 0) / C.length : (a.y + b.y) / 2;
   const ma = spec(a).m, mb = spec(b).m, wa = mb / (ma + mb); a.x += nx * pen * wa; a.y += ny * pen * wa; b.x -= nx * pen * (1 - wa); b.y -= ny * pen * (1 - wa);
   const ra = [px - a.x, py - a.y], rb = [px - b.x, py - b.y], vx = a.vx - a.w * ra[1] - b.vx + b.w * rb[1], vy = a.vy + a.w * ra[0] - b.vy - b.w * rb[0], vn = vx * nx + vy * ny;
-  a.tc = b.tc = S.t; if (vn >= 0) return;
-  const I = .022, ca = ra[0] * ny - ra[1] * nx, cb = rb[0] * ny - rb[1] * nx, j = -1.12 * vn / (1 / ma + 1 / mb + ca * ca / (I * ma) + cb * cb / (I * mb));
+  // The contact normal points from B to A. A glancing hit or mutual push isn't a pin.
+  const pushA=-nx*a.cmdX-ny*a.cmdY,pushB=nx*b.cmdX+ny*b.cmdY;
+  const direction=pushA>.16 && pushA>pushB+.08 && Math.hypot(b.vx,b.vy)<.12 ? 1 :
+    pushB>.16 && pushB>pushA+.08 && Math.hypot(a.vx,a.vy)<.12 ? -1 : 0;
+  a.tc = b.tc = S.t; if (vn >= 0) return direction;
+  const I = .022, ca = ra[0] * ny - ra[1] * nx, cb = rb[0] * ny - rb[1] * nx, j = -(vn < -.35 ? 1.08 : 1) * vn / (1 / ma + 1 / mb + ca * ca / (I * ma) + cb * cb / (I * mb));
   a.vx += j * nx / ma; a.vy += j * ny / ma; a.w += j * ca / (I * ma); b.vx -= j * nx / mb; b.vy -= j * ny / mb; b.w -= j * cb / (I * mb);
   if (-vn > .35 && (a === S.rb || b === S.rb) && S.rb.cd < 0) { S.rb.cd = .7; S.st.hits++; sfx('hit', -vn); }
+  return direction;
 }
 const blk = (x0, y0, x1, y1) => { for (let i = 0; i <= 20; i++) { const x = x0 + (x1 - x0) * i / 20, y = y0 + (y1 - y0) * i / 20; if (Math.abs(x) < .84 && Math.abs(y) < .74) return true; } return false; };
 const inZ = (z, x, y, e = 0) => x > z[0] - e && x < z[1] + e && y > z[2] - e && y < z[3] + e;
@@ -334,22 +392,26 @@ const tutorialSteps = () => [
   ['Tìm AprilTag', 'Đứng trước miệng CELL đang ở trên cao, cách tâm sân khoảng 1 mét, tới khi ô Limelight chuyển xanh.', () => S.rb.lock],
   ['Bắn', 'Bấm RT hoặc ' + bindings.describe(3) + ' một cái, robot xả hết bóng đang có. Đưa 1 quả vào CELL.', () => S.st.in >= 1],
   ['Lật HIVE', 'CELL có sẵn 3 NECTAR, thêm khoảng 3 POLLEN là lật. Hút thêm bóng rồi bắn tiếp.', () => S.st.tips >= 1]];
-const total = al => S.hive[al].tips * 20 + cellBalls(al) * 2;
+const total = al => tally(al).points;
 function vsTick() {
   const left = limit - clock; goal(left < 20 ? 'Về khu LOADING ZONE' : mode.n, left < 20 ? 'Đỗ một phần robot trong ô băng dính của đội mình, mỗi robot 5 điểm.' : `CELL trên cao có ${Math.round((S.hive[set.al].m || 0) / TIP_MASS * 100)}% khối lượng cần để lật. ` + side());
   if (clock >= limit && !NET.cl) { sfx('end'); endVs(); }
 }
 function endVs() {
-  over = true; S.run = false; const a = set.al, b = foe(a), pk = al => S.rbs.filter(r => r.al === al && parked(r)).length, A = total(a) + pk(a) * 5, B = total(b) + pk(b) * 5, w = A > B ? 'Thắng' : A < B ? 'Thua' : 'Hòa', o = best['w' + mode.id] || [0, 0]; o[1]++; if (A > B) o[0]++; best['w' + mode.id] = o; save('best', best);
+  settle();const field=BioRules.field(S.balls,FLOW),red=tally("R",field),blue=tally("B",field);
+  over = true; S.run = false; const a = set.al, b = foe(a), pk = al => S.rbs.filter(r => r.al === al && parked(r)).length, A = a==="R"?red.points:blue.points, B = a==="R"?blue.points:red.points, w = A > B ? 'Thắng' : A < B ? 'Thua' : 'Hòa', o = best['w' + mode.id] || [0, 0]; o[1]++; if (A > B) o[0]++; best['w' + mode.id] = o; save('best', best);
   $('e1').textContent = `${w} ${A} – ${B}`; $('e2').textContent = `Đã thắng ${o[0]} trong ${o[1]} trận trên máy này. ${NET.on ? '' : 'Mức ' + LV[set.lv].n.toLowerCase() + '.'}`;
   if(NET.rated){
     $('mn2').disabled=true;
     $('e2').textContent='Đang xác nhận điểm Elo…';
-    NET.rated.score=a==='R'?[A,B]:[B,A];
+    NET.rated.score=[red.points,blue.points,foulPoints('R'),foulPoints('B')];
     if(NET.cl)NET.rated.send({confirm:NET.rated.score});
   }
   const L = [['Lật HIVE', `${S.hive[a].tips} – ${S.hive[b].tips}`], ['Bóng còn trong CELL', `${cellBalls(a)} – ${cellBalls(b)}`], ['Robot đỗ đúng ô', `${pk(a)} – ${pk(b)}`]]; for (const r of S.rbs) L.push([(r === S.rb && !NET.spec ? 'Bạn' : (r.al === a ? 'Đồng minh, ' : 'Đối thủ, ') + (r.nm || spec(r).n)), `trúng ${r.n.in}/${r.n.sh}`]);
-  L.push(['Va chạm mạnh', S.st.hits]); $('e3').replaceChildren(...L.flatMap(([p, q]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = p; y.textContent = q; return [x, y]; })); $('end').classList.remove('hide'); $('re2').focus(); list();
+  for(const [key,label] of [['garden','GARDEN'],['flower','FLOWER'],['bottom','Thưởng NECTAR đáy']])
+    L.push([label,field[a][key]+' – '+field[b][key]]);
+  for(const rule of ['G410','G421'])L.push([rule+' · Số lỗi',S.fouls[a][rule]+' – '+S.fouls[b][rule]]);
+  L.push(['Điểm nhận từ lỗi',foulPoints(b)+' – '+foulPoints(a)],['Va chạm mạnh', S.st.hits]); $('e3').replaceChildren(...L.flatMap(([p, q]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = p; y.textContent = q; return [x, y]; })); $('end').classList.remove('hide'); $('re2').focus(); list();
 }
 const MODES = {
   tut: { n: 'Làm quen', d: 'Sáu bước, từ lái tới lật HIVE đầu tiên', init() { reset({ pre: 0, loose: 14, pose: [-1.0, -1.1, 0] }); tut = 0; tb = {}; }, tick() { const t = tutorialSteps()[tut]; goal(`Bước ${tut + 1}/6: ${t[0]}`, t[1]); if (t[2]()) { tut++; sfx('ok'); if (tut >= 6) finish('Xong phần làm quen', { t: clock }); else toast('Đạt. Sang bước ' + (tut + 1), 'good'); } } },
@@ -362,7 +424,7 @@ const MODES = {
     tick() { const g = GATES[gi], m = mir(), a = g[2] * D, dx = S.rb.x * m - g[0], dy = S.rb.y * m - g[1], f = dx * Math.cos(a) + dy * Math.sin(a), l = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)); goal(`Cổng ${gi + 1}/8`, 'Đi qua cổng cam theo chiều mũi tên trên sàn.' + (extra ? ` Đang bị cộng ${extra} giây.` : '')); if (tb.f < 0 && f >= 0 && l < .36) { gi++; tb = {}; sfx('ok'); if (gi >= 8) finish('Về đích', { t: clock + extra }); } else tb.f = l < .5 ? f : 9; } },
   stop: { n: 'Dừng đúng chỗ', d: '6 điểm, sai số dưới 8 cm và 8 độ', low: 1, med: [24, 36, 55], init() { reset({ empty: 1, pre: 0, pose: [-1.45, -1.3, 0] }); gi = 0; holdT = 0; }, tick(dt) { const g = STOPS[gi], m = mir(), e = Math.hypot(S.rb.x - g[0] * m, S.rb.y - g[1] * m), a = Math.abs(wrap(S.rb.th - g[2] * D - (m < 0 ? Math.PI : 0))) / D; goal(`Điểm ${gi + 1}/6`, `Lệch ${(e * 100).toFixed(0)} cm và ${a.toFixed(0)}°. Đứng yên nửa giây để được tính.`); holdT = e < .08 && a < 8 && Math.hypot(S.rb.vx, S.rb.vy) < .08 ? holdT + dt : 0; if (holdT > .5) { holdT = 0; gi++; sfx('ok'); if (gi >= 6) finish('Đủ 6 điểm', { t: clock }); } } },
   tip: { n: 'Lật HIVE 2 lần', d: 'Hút, ngắm, bắn liên tục. HIVE lật xong phải đổi bên', low: 1, med: [45, 75, 120], init() { reset({ loose: 6 }); }, tick() { const h = S.hive[set.al]; goal(`Lật HIVE: ${S.st.tips}/2`, `CELL trên cao có ${Math.round((h.m || 0) / TIP_MASS * 100)}% khối lượng cần để lật. ` + side()); if (S.st.tips >= 2) finish('Lật đủ 2 lần', { t: clock }); } },
-  match: { n: 'Đấu thử 2 phút', d: 'Một mình trên sân, tính điểm theo luật', med: [90, 55, 30], init() { reset({}); limit = 120; }, tick() { goal(limit - clock < 20 ? 'Về khu LOADING ZONE' : 'Trận đấu', limit - clock < 20 ? 'Đỗ một phần robot trong ô băng dính của đội mình được 5 điểm.' : 'Lật HIVE 20 điểm. Bóng còn trong CELL lúc hết giờ 2 điểm mỗi quả. ' + side()); if (clock >= limit) { sfx('end'); const c = cellBalls(), p = parked(); S.st.cell = c; S.st.park = p; finish('Hết giờ', { p: S.st.tips * 20 + c * 2 + (p ? 5 : 0) }); } } },
+  match: { n: 'Đấu thử 2 phút', d: 'Một mình trên sân, tính điểm theo luật', med: [90, 55, 30], init() { reset({}); limit = 120; }, tick() { goal(limit - clock < 20 ? 'Về khu LOADING ZONE' : 'Trận đấu', limit - clock < 20 ? 'Đỗ một phần robot trong ô băng dính của đội mình được 5 điểm.' : 'Lật HIVE 20 điểm. Bóng còn trong CELL lúc hết giờ 2 điểm mỗi quả. ' + side()); if (clock >= limit) { sfx('end'); settle();const result=tally(set.al);Object.assign(S.st,result);finish('Hết giờ',{p:result.points}); } } },
   demo: { n: 'Robot tự chạy', d: 'Bốn robot tự đấu 2 chọi 2 để trình diễn, tự lặp lại', demo: 1, vs: 1, init() { reset({}); addBots([[set.mate, 'mate'], [set.op1, 'foe'], [set.op2, 'foe']]); limit = 120; }, tick() { goal('Robot tự đấu', 'Bấm Dừng rồi chọn Bài khác để tự lái.'); if (clock >= limit) start('demo'); } } };
 const ranking=window.createRanking(()=>{bot=false;S.pause=false;start('ranked')});
 MODES.ranked={...MODES.match,n:'Ranking đơn',hid:1};
@@ -371,11 +433,11 @@ function start(id) { $('rankResult').hidden=true; last = id; mode = Object.assig
 function finish(t, res) {
   over = true; S.run = false; if (mode.id === 'ranked') { $('rankResult').hidden=false; ranking.finish(S.st); } else if (mode.id !== 'match') sfx('end'); const m = mode, v = res.t ?? res.p, low = res.t != null, fm = low ? v.toFixed(1) + ' giây' : v + ' điểm', old = best[m.id], rec = old == null || (low ? v < old : v > old); if (rec) { best[m.id] = +v.toFixed(1); save('best', best); }
   const g = m.med ? m.med.findIndex(q => low ? v <= q : v >= q) : -1; $('e1').textContent = t + ': ' + fm; $('e2').textContent = (rec ? 'Kỷ lục mới của máy này. ' : `Kỷ lục là ${old} ${low ? 'giây' : 'điểm'}. `) + (m.med ? g >= 0 ? 'Đạt mốc ' + ['vàng', 'bạc', 'đồng'][g] + '.' : 'Mốc đồng: ' + m.med[2] + (low ? ' giây.' : ' điểm.') : '');
-  const s = S.st, L = []; if (!low) { L.push(['Lật HIVE', s.tips + ' × 20']); L.push(['Bóng còn trong CELL', s.cell + ' × 2']); L.push(['Đỗ xe', s.park ? '5' : '0']); } if (extra) L.push(['Phạt chạm cọc', '+' + extra + ' giây']); if (s.shots) { L.push(['Bắn trúng', `${s.in}/${s.shots} (${Math.round(s.in / s.shots * 100)}%)`]); } if (s.coll) L.push(['Bóng đã hút', s.coll]); L.push(['Va chạm mạnh', s.hits]); L.push(['Quãng đường', s.dist.toFixed(1) + ' m']);
+  const s = S.st, L = []; if (!low) { L.push(['Lật HIVE', s.tips + ' × 20']); L.push(['Bóng còn trong CELL', s.cell + ' × 2']); L.push(['Đỗ xe', s.park ? '5' : '0'],['GARDEN',s.garden||0],['FLOWER và thưởng đáy',(s.flower||0)+(s.bottom||0)]); } if (extra) L.push(['Phạt chạm cọc', '+' + extra + ' giây']); if (s.shots) { L.push(['Bắn trúng', `${s.in}/${s.shots} (${Math.round(s.in / s.shots * 100)}%)`]); } if (s.coll) L.push(['Bóng đã hút', s.coll]); L.push(['Va chạm mạnh', s.hits]); L.push(['Quãng đường', s.dist.toFixed(1) + ' m']);
   $('e3').replaceChildren(...L.flatMap(([a, b]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = a; y.textContent = b; return [x, y]; })); $('end').classList.remove('hide'); $('re2').focus(); list();
 }
 function pause() { if (!mode || over) return; NET.ui(); const p = $('pau').classList.toggle('hide'); S.pause = !p && !NET.on; if (!p) $('go1').focus(); }
-let last = 'free'; function home() { mode = null; posts = []; S.pause = false; for (const e of ['hud', 'end', 'pau']) $(e).classList.add('hide'); $('menu').classList.remove('hide'); reset({ loose: 10 }); marks(); list(); S.rbs = [S.rb]; }
+let last = 'free'; function home() { over=false; mode = null; posts = []; S.pause = false; for (const e of ['hud', 'end', 'pau']) $(e).classList.add('hide'); $('menu').classList.remove('hide'); reset({ loose: 10 }); marks(); list(); S.rbs = [S.rb]; }
 
 /* ---------- 5. Hình 3D ---------- */
 const X = THREE, cv = $('gl'), ren = new X.WebGLRenderer({ canvas: cv, antialias: true }), sc = new X.Scene(), cam = new X.PerspectiveCamera(50, 1, .03, 30), lcam = new X.PerspectiveCamera(42, 54.5 / 42, .05, 12);
@@ -404,7 +466,7 @@ function build() {
   for (const k of [0, 1, 2, 3]) { const g = new X.Group(); g.add(box(-1.83, 1.83, 1.797, 1.803, 0, .29, '#dfe8f2', .32), box(-1.83, 1.83, 1.79, 1.82, 0, .03, '#1c1f24'), box(-1.83, 1.83, 1.79, 1.82, .27, .297, '#1c1f24')); for (let i = -1; i < 3; i++) g.add(box(-.61 + i * .61 - .61 * .0 - .012, -.61 + i * .61 + .012, 1.79, 1.82, 0, .29, '#1c1f24')); g.rotation.z = k * Math.PI / 2; sc.add(g); }
   // băng dính
   const tape = (z, c, w = .05) => { const [a, b, d, e] = z; sc.add(box(a, b, d, d + w, 0, .002, c), box(a, b, e - w, e, 0, .002, c), box(a, a + w, d, e, 0, .002, c), box(b - w, b, d, e, 0, .002, c)); };
-  tape(LOADZ.R, '#d3222a', .025); tape(LOADZ.B, '#1d3fd6', .025); tape([-3.19, -1.86, -1.23, 1.23], '#d3222a'); tape([1.86, 3.19, -1.23, 1.23], '#1d3fd6'); sc.add(box(-1.795, -1.204, -1.755, -1.73, 0, .002, '#d3222a'), box(1.204, 1.795, 1.73, 1.755, 0, .002, '#1d3fd6'));
+  tape(LOADZ.R, '#d3222a', .025); tape(LOADZ.B, '#1d3fd6', .025); tape([-3.19, -1.86, -1.23, 1.23], '#d3222a'); tape([1.86, 3.19, -1.23, 1.23], '#1d3fd6'); sc.add(box(-HALF, -HALF+23*IN, -HALF+IN, -HALF+2*IN, 0, .002, '#d3222a'), box(HALF-23*IN, HALF, HALF-2*IN, HALF-IN, 0, .002, '#1d3fd6'));
   sc.add(model('frame')); const f2 = model('flower'); FLOW.forEach((f, i) => { const g = new X.Group(), m = i === 2 ? f2 : f2.clone(); m.position.set(-FLOW[2].x, -FLOW[2].y, 0); g.add(m); g.position.set(f.x, f.y, 0); g.rotation.z = Math.atan2(f.ny, f.nx) - Math.PI / 2; sc.add(g); });
   // HIVE
   for (const k of ['R', 'B']) { const g = new X.Group(), col = k === 'R' ? '#e0202a' : '#1d3fd6', x0 = k === 'R' ? -HV.x : HV.x, m = model('hive' + k), sk = model('hive' + k + 'S', .34); m.position.x = sk.position.x = -x0; g.add(m, sk);
@@ -506,7 +568,7 @@ function sfx(k, v = 1) { ({ hit: () => tone(90, .16, .12 * Math.min(1.5, v), 'sq
 let toT; function toast(m, c = '') { if (!mode || mode.demo) return; const e = $('toast'); e.textContent = m; e.className = 'on ' + c; clearTimeout(toT); toT = setTimeout(() => e.className = c, 1900); }
 const dial = $('dial').getContext('2d');
 function hud() {
-  const r = S.rb, low = limit ? Math.max(0, limit - clock) : clock + extra; $('tl').textContent = limit ? 'Còn lại' : 'Thời gian'; $('tm').textContent = Math.floor(low / 60) + ':' + String(Math.floor(low % 60)).padStart(2, '0') + (limit ? '' : '.' + Math.floor(low * 10 % 10)); const vs = mode.vs, fa = foe(set.al); $('sl').textContent = vs ? 'Bạn – Đối thủ' : 'Điểm'; $('sc').textContent = S.st.tips * 20 + cellNow * 2 + (vs ? ` – ${total(fa)}` : ''); $('tp').textContent = S.st.tips + (vs ? ` – ${S.hive[fa].tips}` : '');
+  const r = S.rb, low = limit ? Math.max(0, limit - clock) : clock + extra; $('tl').textContent = limit ? 'Còn lại' : 'Thời gian'; $('tm').textContent = Math.floor(low / 60) + ':' + String(Math.floor(low % 60)).padStart(2, '0') + (limit ? '' : '.' + Math.floor(low * 10 % 10)); const vs = mode.vs, fa = foe(set.al); $('sl').textContent = vs ? 'Bạn – Đối thủ' : 'Điểm'; $('sc').textContent = (vs||['match','ranked'].includes(mode.id)?total(set.al):S.st.tips*20+cellNow*2) + (vs ? ` – ${total(fa)}` : ''); $('tp').textContent = S.st.tips + (vs ? ` – ${S.hive[fa].tips}` : '');
   $('fs').textContent = r.fly.toFixed(1) + ' m/s'; $('fb').style.width = r.fly / 9 * 100 + '%'; $('fb').style.background = r.ready ? 'var(--gr)' : 'var(--or)'; const tg = r.aim && r.need ? r.need.v : r.man || 6; $('ft').style.left = tg / 9 * 100 + '%'; $('hs').textContent = Math.round(r.hood / D) + '°'; [...$('balls').children].forEach((e, i) => e.className = i < r.held.length ? 'on' : '');
   const l = $('lim'); l.className = r.aim && r.tags && !r.need ? 'no' : r.lock ? 'ok' : ''; l.textContent = r.aim && r.tags && !r.need ? 'Quá gần HIVE, lùi ra' : !r.aim ? 'Ngắm tay' : r.lock ? `Đã khoá ${r.tags} tag, ${r.dist.toFixed(1)} m` : r.tags ? `Thấy ${r.tags} tag, đang xoay` : 'Chưa thấy tag của đội';
   const q = dial, R = 92; q.clearRect(0, 0, 192, 192); q.save(); q.translate(96, 96); q.rotate(-Math.PI / 2); const arc = (a, b, c) => { q.beginPath(); q.arc(0, 0, R - 9, -b * D, -a * D); q.lineWidth = 16; q.strokeStyle = c; q.stroke(); }; arc(-180, 180, '#5cb985'); arc(179, 181, '#ff6a13'); q.rotate(-r.tu); q.fillStyle = '#14181f'; q.beginPath(); q.moveTo(R - 4, 0); q.lineTo(-22, 20); q.lineTo(-12, 0); q.lineTo(-22, -20); q.fill(); q.restore();
@@ -646,8 +708,8 @@ const NET = (() => {
     return { f: f(0), l: f(1), w: f(2), intake: b & 1, fire: b & 2 || tap, rev: b & 4, slow: b & 8, fc: !!(b & 128), tl: f(5) }; };
   /* --- máy chủ phòng: gửi hình 25 lần mỗi giây --- */
   const C64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', e2 = v => { v = cl(Math.round(v), 0, 4095); return C64[v >> 6] + C64[v & 63]; }, d2 = (s, i) => C64.indexOf(s[i]) * 64 + C64.indexOf(s[i + 1]); let q = 0, sT = 0; const R3 = v => Math.round(v * 1000);
-  N.snap = () => ({ q: ++q, T: Math.round(performance.now()), w: S.run ? 0 : +Math.max(0, waitT).toFixed(2), c: +clock.toFixed(2), e: over ? 1 : 0, h: ['R', 'B'].map(k => { const h = S.hive[k]; return [R3(h.phi), h.side, h.tips, R3(h.tip), R3(h.m || 0)]; }), r: S.rbs.slice().sort((a, b) => a.si - b.si).map(r => [R3(r.x), R3(r.y), R3(r.th), R3(r.tu), R3(r.tilt), R3(r.hood), R3(r.fly), R3(r.arm), r.held.map(R3), r.n.sh, r.n.in, r.n.c, r.sq || 0, r.sqT ? Math.round(performance.now() - r.sqT) : 0]), b: S.balls.map(b => e2(b.id) + C64[b.k] + e2((b.x + 2.5) * 800) + e2((b.y + 2.5) * 800) + e2((b.z + .1) * 1000)).join('') });
-  N.host = dt => { if (!N.on || !isHost || !mode || mode.id !== 'net' || !list) return; if ((sT -= dt) > 0) return; sT = .04; if (over) { if (N.fin === list.id) return; N.fin = list.id; } pub({ s: N.snap() }); };
+  N.snap = () => ({ warnings:S.pinWarnings,fouls:S.fouls,final:over?{balls:S.balls.map(b=>[b.x,b.y,b.z]),robots:S.rbs.slice().sort((a,b)=>a.si-b.si).map(r=>[r.x,r.y,r.th,r.arm]),phi:[S.hive.R.phi,S.hive.B.phi]}:null,q: ++q, T: Math.round(performance.now()), w: S.run ? 0 : +Math.max(0, waitT).toFixed(2), c: +clock.toFixed(2), e: over ? 1 : 0, h: ['R', 'B'].map(k => { const h = S.hive[k]; return [R3(h.phi), h.side, h.tips, R3(h.tip), R3(h.m || 0)]; }), r: S.rbs.slice().sort((a, b) => a.si - b.si).map(r => [R3(r.x), R3(r.y), R3(r.th), R3(r.tu), R3(r.tilt), R3(r.hood), R3(r.fly), R3(r.arm), r.held.map(R3), r.n.sh, r.n.in, r.n.c, r.sq || 0, r.sqT ? Math.round(performance.now() - r.sqT) : 0]), b: S.balls.map(b => e2(b.id) + C64[b.k] + e2((b.x + 2.5) * 800) + e2((b.y + 2.5) * 800) + e2((b.z + .1) * 1000)).join('') });
+  N.host = dt => { if (!N.on || !isHost || !mode || mode.id !== 'net' || !list) return; if ((sT -= dt) > 0 && !over) return; sT = .04; if (over) { if (N.fin === list.id) return; N.fin = list.id; } pub({ s: N.snap() }); };
   /* --- máy khách --- */
   let bufs = [], lastQ = -1, dT = null, hist = [], seq = 0, taps = 0, pfire = 0, iT = 0, lastI = '', acc2 = 0, endd = false, late = 0; const BM = new Map();
   function recv(s) {
@@ -672,7 +734,19 @@ const NET = (() => {
     for (const r of S.rbs) { if (r === S.rb && !N.spec && !L.s.e) continue; const p = a.s.r[r.si], q2 = b.s.r[r.si]; if (!p || !q2) continue; const g2 = i => num(p[i]) / 1000 + wrap(num(q2[i]) / 1000 - num(p[i]) / 1000) * f, x = lp(num(p[0]), num(q2[0]), f) / 1000, y = lp(num(p[1]), num(q2[1]), f) / 1000, c = Math.cos(r.th), s = Math.sin(r.th), bf = (x - r.x) * c + (y - r.y) * s, bl = -(x - r.x) * s + (y - r.y) * c; [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach((z, i) => r.wh[i] += (bf - z[0] * z[1] * bl) / .052); r.x = x; r.y = y; r.th = g2(2); r.tu = cl(lp(num(p[3]), num(q2[3]), f) / 1000, -TURRET_STOP, TURRET_STOP); r.tilt = g2(4); r.hood = g2(5); r.arm = lp(num(p[7]), num(q2[7]), f) / 1000; }
     ['R', 'B'].forEach((k, i) => { S.hive[k].phi = lp(num(a.s.h[i][0]), num(b.s.h[i][0]), f) / 1000; });
     const out = []; for (const z of b.B) { const y = a.M.get(z[0]) || z; let o = BM.get(z[0]); if (!o) { o = ball(z[1], z[2], z[3], z[4]); BM.set(z[0], o); } if (o.k !== z[1]) { o.k = z[1]; o.r = z[1] ? NEC.r : POL.r; } const far = Math.hypot(z[2] - y[2], z[3] - y[3], z[4] - y[4]) > .9, F = far ? 1 : f, X2 = lp(y[2], z[2], F), Y2 = lp(y[3], z[3], F), Z2 = lp(y[4], z[4], F); o.vx = dt ? (X2 - o.x) / dt : 0; o.vy = dt ? (Y2 - o.y) / dt : 0; o.x = X2; o.y = Y2; o.z = Z2; out.push(o); } S.balls = out;
-    if (L.s.e && !over) { clock = limit; cellNow = cellBalls(); sfx('end'); endVs(); } };
+    if(num(L.s.warnings?.[set.al])>S.pinWarnings[set.al]){
+      S.pinWarnings[set.al]=num(L.s.warnings[set.al]);
+      toast('G421 · Nhả đối thủ trước khi bị phạt!', 'bad');
+    }
+    if(L.s.fouls)for(const al of ['R','B'])for(const rule of ['G410','G421'])S.fouls[al][rule]=cl(Math.floor(num(L.s.fouls[al]?.[rule])),0,120);
+    if (L.s.e && !over) {
+      const end=L.s.final;
+      if(end?.balls?.length===S.balls.length&&end?.robots?.length===S.rbs.length){
+        S.balls.forEach((b,i)=>{const a=end.balls[i];if(Array.isArray(a))[b.x,b.y,b.z]=a.map(x=>num(x))});
+        for(const r of S.rbs){const a=end.robots[r.si];if(Array.isArray(a))[r.x,r.y,r.th,r.arm]=a.map(x=>num(x))}
+        if(Array.isArray(end.phi))[S.hive.R.phi,S.hive.B.phi]=end.phi.map(x=>num(x));
+      }
+      clock = limit; cellNow = cellBalls(); sfx('end'); endVs(); } };
   N.duel=(data,send,close)=>{
     me=data.side;isHost=me==='R';N.on=true;N.cl=!isHost;N.spec=false;
     N.rated={send,close};bot=false;S.pause=false;N.fin=null;
@@ -698,7 +772,7 @@ const NET = (() => {
       $('pau').classList.add('hide');
       $('e2').textContent=packet.reason==='lost'?'Mất kết nối. Kiểm tra lại bảng Elo.':
         ['played','forfeit'].includes(packet.reason)?
-        packet.elo+' Elo ('+(packet.change>=0?'+':'')+packet.change+')':'Trận chưa được xác nhận. Elo giữ nguyên.';
+        packet.elo+' Elo ('+(packet.change>=0?'+':'')+packet.change+')'+(packet.detail?' · Cơ bản '+packet.detail[0]+' · Cách biệt '+packet.detail[1]+' · Lỗi '+packet.detail[2]:''):'Trận chưa được xác nhận. Elo giữ nguyên.';
     };
   };
   N._ = { get peers() { return peers(); }, get hs() { return hs; }, get list() { return list; } }; return N;
@@ -707,9 +781,9 @@ const NET = (() => {
 const DT = 1 / 240; let pt = 0, acc = 0, hudT = 0, bot = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - pt) / 1000 || 0); pt = now; const u = input();
-  if (!S.pause) {
+  if (!S.pause && !over) {
     if (mode && !S.run && !over && !(NET.cl && NET.on)) { const b = Math.ceil(waitT); waitT -= dt; const e = $('cd'); if (waitT > 0 && waitT > .02) { e.classList.remove('hide'); e.textContent = Math.ceil(waitT); if (Math.ceil(waitT) !== b || waitT + dt >= 3) sfx('tick'); } else { e.classList.add('hide'); S.run = true; if (waitT > -1) sfx('ok'); } }
-    if (NET.cl && NET.on) { if (mode) NET.client(dt, u); } else { acc += dt; let n = 0; while (acc >= DT && n++ < 14) { acc -= DT; const a = !mode || mode.demo || bot ? autopilot(DT) : S.run ? u : { f: 0, l: 0, w: 0, tl: 0 }; if (over) { a.f = a.l = a.w = a.fire = a.intake = 0; } step(a, DT); if (S.run) clock += DT; } if (n >= 14) acc = 0; }
+    if (NET.cl && NET.on) { if (mode) NET.client(dt, u); } else { acc += dt; let n = 0; while (acc >= DT && n++ < 14) { acc -= DT; const a = !mode || mode.demo || bot ? autopilot(DT) : S.run ? u : { f: 0, l: 0, w: 0, tl: 0 }; if (over) { a.f = a.l = a.w = a.fire = a.intake = 0; } step(a, DT); if (S.run) {clock += DT; if(limit&&clock>=limit){clock=limit;acc=0;break}} } if (n >= 14) acc = 0; }
     if (mode && S.run) mode.tick(dt); NET.host(dt);
   }
   draw(S.pause ? 0 : dt); if ((hudT -= dt) < 0 && mode) { hudT = .05; cellNow = cellBalls(); hud(); }

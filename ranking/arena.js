@@ -1,6 +1,18 @@
 export function eloDelta(a,b,result){
   return Math.round(32*(result-1/(1+10**((b-a)/400))));
 }
+// Local ladder policy, not FIRST ranking points. All deltas use the red perspective.
+export function ratingChange(red,blue,result,scores){
+  const base=eloDelta(red,blue,result);
+  const [a,b,redPenalty=0,bluePenalty=0]=scores||[0,0];
+  const sign=result===1?1:result===0?-1:0;
+  const lead=(a-bluePenalty)-(b-redPenalty);
+  const margin=sign*Math.min(6,Math.floor(Math.max(0,sign*lead)/10));
+  const discipline=Math.max(-6,Math.min(6,(bluePenalty-redPenalty)/10));
+  const raw=base+margin+discipline;
+  const delta=sign?sign*Math.max(1,sign*raw):raw;
+  return {delta,detail:[base,margin,delta-base-margin]};
+}
 export class Arena {
   constructor(storage){
     this.storage=storage;
@@ -42,13 +54,14 @@ export class Arena {
         }else if(p===g.blue && Array.isArray(msg.i)&&msg.i.length===8&&msg.i.every(Number.isFinite)){
           this.send(g.red,{i:msg.i});
         }else if(p===g.blue&&msg.confirm&&g.final){
-          const ok=this.score(msg.confirm)&&msg.confirm.every((v,i)=>v===g.final[i]);
+          const ok=this.score(msg.confirm)&&msg.confirm.length===g.final.length&&msg.confirm.every((v,i)=>v===g.final[i]);
           this.end(g,ok?g.final:null,ok?'played':'invalid');
         }
       }catch{this.drop(p)}
     });
   }
-  score(s){return Array.isArray(s)&&s.length===2&&s.every(n=>Number.isInteger(n)&&n>=0&&n<=2600)}
+  score(s){return Array.isArray(s)&&[2,4].includes(s.length)&&s.every(n=>Number.isInteger(n)&&n>=0&&n<=2600)&&
+    (s.length===2||(s[2]%20===0&&s[3]%20===0&&s[2]<=s[1]&&s[3]<=s[0]))}
   send(p,m){try{p.ws.send(JSON.stringify(m))}catch{}}
   reject(p,error){this.send(p,{error});this.drop(p)}
   join(p,{token,action,code}){
@@ -84,9 +97,10 @@ export class Arena {
     if(g.done)return;
     const {red,blue}=g;
     const result=loser?Number(loser===blue):scores? (scores[0]===scores[1] ? 0.5 : Number(scores[0]>scores[1])):null;
-    const delta=result===null?0:eloDelta(red.elo,blue.elo,result);
+    const {delta,detail}=result===null?{delta:0,detail:[0,0,0]}:ratingChange(red.elo,blue.elo,result,scores);
     this.storage.transactionSync(()=>{
       this.sql('INSERT INTO duels VALUES(?,?,?,?,?,?,?,?,?)',g.id,red.uid,blue.uid,g.kind,scores?.[0]??null,scores?.[1]??null,delta,Date.now(),reason);
+      if(scores)this.sql('INSERT INTO duel_rules VALUES(?,?,?,?,?,?)',g.id,scores[2]||0,scores[3]||0,...detail);
       if(result!==null)for(const p of [red,blue]){
         const r=p===red?result:1-result;
         this.sql('UPDATE ratings SET elo=elo+?,games=games+1,wins=wins+?,draws=draws+? WHERE uid=?',p===red?delta:-delta,Number(r===1),Number(r===.5),p.uid);
@@ -96,7 +110,7 @@ export class Arena {
     g.done=true;
     for(const p of [red,blue]){
       const change=p===red?delta:-delta;
-      this.send(p,{ended:true,reason,change,elo:p.elo+change,won:loser?loser!==p:null});
+      this.send(p,{ended:true,reason,change,detail:detail.map(v=>p===red?v:-v),elo:p.elo+change,won:loser?loser!==p:null});
       this.drop(p);
     }
   }

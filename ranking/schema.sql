@@ -28,3 +28,16 @@ CREATE TABLE IF NOT EXISTS duels(
 CREATE VIEW IF NOT EXISTS elo_board AS
  SELECT uid,name,elo,games,wins,draws,RANK() OVER(ORDER BY elo DESC) AS place
  FROM ratings JOIN players USING(uid) WHERE games>0;
+CREATE TABLE IF NOT EXISTS field_scores(
+ id TEXT PRIMARY KEY REFERENCES matches(id), garden INTEGER NOT NULL, flower INTEGER NOT NULL, bottom INTEGER NOT NULL
+);
+CREATE VIEW IF NOT EXISTS standings_v2 AS
+WITH scores AS (
+ SELECT uid, MAX(points+COALESCE(garden+flower+bottom,0)) AS best,COUNT(*) AS games
+ FROM matches LEFT JOIN field_scores USING(id) WHERE finished IS NOT NULL GROUP BY uid
+)
+SELECT uid,name,best,games,RANK() OVER(ORDER BY best DESC) AS place FROM scores JOIN players USING(uid);
+CREATE TABLE IF NOT EXISTS duel_rules(
+ id TEXT PRIMARY KEY REFERENCES duels(id), redFoulPoints INTEGER, blueFoulPoints INTEGER,
+ baseDelta INTEGER, marginDelta INTEGER, foulDelta INTEGER
+);

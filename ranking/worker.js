@@ -55,7 +55,8 @@ export function handler(verify=google,now=Date.now){
       return send({id});
     }
     if(path==='/finish'){
-      const {id,tips,balls,park}=body;
+      const {id,tips,balls,park,garden=0,flower=0,bottom=0}=body;
+      if(![garden,flower,bottom].every(n=>Number.isInteger(n)&&n>=0)||garden>64||flower%2||bottom%5||bottom>20||garden+flower/2+balls>64)return fail('Điểm sân không hợp lệ.');
       if(typeof id!=='string'||!Number.isInteger(tips)||tips<0||tips>120||
         !Number.isInteger(balls)||balls<0||balls>64||![0,1].includes(park))return fail('Thống kê không hợp lệ.');
       const match=await sql('SELECT started,finished FROM matches WHERE uid=? AND id=?',uid,id).first();
@@ -63,11 +64,14 @@ export function handler(verify=google,now=Date.now){
       if(match.finished===null){
         if(time-match.started<120000)return fail('Chưa đủ 120 giây. Hãy thử lại.',409);
         if(time-match.started>1800000)return fail('Trận đã hết hạn.',410);
-        await sql('UPDATE matches SET tips=?,balls=?,park=?,finished=? WHERE uid=? AND id=? AND finished IS NULL',tips,balls,park,time,uid,id).run();
+        await env.DB.batch([
+          sql('INSERT OR IGNORE INTO field_scores SELECT id,?,?,? FROM matches WHERE uid=? AND id=? AND finished IS NULL',garden,flower,bottom,uid,id),
+          sql('UPDATE matches SET tips=?,balls=?,park=?,finished=? WHERE uid=? AND id=? AND finished IS NULL',tips,balls,park,time,uid,id)
+        ]);
       }
-      const saved=await sql('SELECT points FROM matches WHERE id=? AND uid=?',id,uid).first();
+      const saved=await sql('SELECT points+COALESCE(garden+flower+bottom,0) AS points FROM matches LEFT JOIN field_scores USING(id) WHERE id=? AND uid=?',id,uid).first();
       if(!saved)return fail('Trận đã bị thay thế.',409);
-      const me=await sql('SELECT place,best FROM standings WHERE uid=?',uid).first();
+      const me=await sql('SELECT place,best FROM standings_v2 WHERE uid=?',uid).first();
       return send({...saved,...me});
     }
     if(path==='/elo'){
@@ -76,8 +80,8 @@ export function handler(verify=google,now=Date.now){
       return send({results,me:me||{elo:1000,games:0,wins:0,draws:0}});
     }
     if(path==='/board'){
-      const {results}=await sql('SELECT place,name,best,games,uid=? AS mine FROM standings ORDER BY place,name,uid LIMIT 100',uid).all();
-      const me=await sql('SELECT place,best,games FROM standings WHERE uid=?',uid).first();
+      const {results}=await sql('SELECT place,name,best,games,uid=? AS mine FROM standings_v2 ORDER BY place,name,uid LIMIT 100',uid).all();
+      const me=await sql('SELECT place,best,games FROM standings_v2 WHERE uid=?',uid).first();
       return send({results,me});
     }
     return fail('Không tìm thấy.',404);
