@@ -21,7 +21,7 @@ Mở Cài đặt bàn phím ở trang đầu hoặc Bàn phím khi tạm dừng.
 - Chạy thử bằng python -m http.server 8080 --bind 127.0.0.1 rồi mở http://127.0.0.1:8080.
 
 ## Ranking đơn
-Một robot thi 120 giây theo cách tính của Đấu thử. Chỉ trận bắt đầu từ Ranking đơn mới được gửi. Mỗi Google sub có một kỷ lục. Người cùng điểm đồng hạng. Bảng hiện 100 dòng và hạng cá nhân. Tên và thành tích hiển thị cho người đã đăng nhập. Không ghi email hay Google ID token vào D1. Phiên lưu trong bộ nhớ trang trong một giờ. Khi lỗi mạng, mở bảng và chọn Gửi lại trước khi đóng trang.
+Một robot thi 120 giây theo cách tính của Đấu thử. Chỉ trận bắt đầu từ Ranking đơn mới được gửi. Mỗi Google sub có một kỷ lục. Người cùng điểm đồng hạng. Bảng hiện 100 dòng và hạng cá nhân. Tên và thành tích hiển thị cho người đã đăng nhập. Không ghi email hay Google ID token vào SQLite. Phiên lưu trong bộ nhớ trang trong một giờ. Khi lỗi mạng, mở bảng và chọn Gửi lại trước khi đóng trang.
 
 ### Google
 1. Vào https://console.cloud.google.com/auth/overview và chọn hoặc tạo dự án. Nếu được hỏi, chọn Get started, nhập tên ứng dụng và email hỗ trợ. Chọn External nếu dùng Gmail cá nhân. Khi ứng dụng ở Testing hãy thêm tài khoản đội vào Audience → Test users.
@@ -29,10 +29,10 @@ Một robot thi 120 giây theo cách tính của Đấu thử. Chỉ trận bắ
 3. Sao chép Client ID công khai vào clientId trong rank-config.js và GOOGLE_CLIENT_ID trong ranking/wrangler.toml. Không dùng Client Secret. Đăng nhập chỉ yêu cầu thông tin danh tính cơ bản.
 
 ### Kiểm tra trên máy
-Từ thư mục ranking, dùng Node 22.16 hoặc mới hơn. Chạy npm ci, npm test, npx wrangler d1 execute ftc23321-ranking --local --file schema.sql và npm run dev. Tại cửa sổ khác chạy python -m http.server 8080 --bind 127.0.0.1 từ gốc dự án. Truy cập http://localhost:8080. Khi chưa có Client ID các chế độ cũ vẫn chạy bình thường.
+Từ thư mục ranking, dùng Node 22.16 hoặc mới hơn. Chạy npm ci, npm test, và npm run dev. Tại cửa sổ khác chạy python -m http.server 8080 --bind 127.0.0.1 từ gốc dự án. Truy cập http://localhost:8080. Khi chưa có Client ID các chế độ cũ vẫn chạy bình thường.
 
 ### Phát hành cho đội
-Từ ranking, đăng nhập Cloudflare bằng npx wrangler login. Tạo D1 một lần với npx wrangler d1 create ftc23321-ranking rồi thay database_id mẫu trong wrangler.toml bằng mã được trả về. Chạy npx wrangler d1 execute ftc23321-ranking --remote --file schema.sql và npx wrangler deploy. Đặt URL HTTPS của Worker vào nhánh chuỗi trống của api trong rank-config.js, bỏ dấu / cuối. Đăng bản web lên Pages. Không tải node_modules, .wrangler, .dev.vars hay khóa bí mật lên web.
+Máy chủ dùng Cloudflare Worker ftc23321-ranking và SQLite trong Durable Object Leaderboard. Bảng được tạo tự động theo schema.sql. Từ ranking chạy npx wrangler deploy với tài khoản Cloudflare đã có quyền. Giữ nguyên tên Worker, lớp và tên bảng solo-v1 để giữ dữ liệu. Kiểm tra URL trong rank-config.js trước khi đẩy nhánh main lên GitHub Pages. Không lưu khóa bí mật trong repo.
 
 ### Giới hạn
 Máy chủ kiểm tra Google, chủ trận, thời lượng và giới hạn thống kê, tự tính điểm và chỉ ghi mỗi trận một lần. Kết quả vật lý do trình duyệt báo về nên vẫn có thể bị sửa. Mức bảo vệ này phù hợp tập luyện nội bộ. Trận quá 30 phút kể cả tạm dừng bị từ chối. Để dùng cho giải có thưởng cần kiểm chứng lại diễn biến trận ở máy chủ.

@@ -1,1 +1,1 @@
-{"name":"ftc-ranking","private":true,"type":"module","scripts":{"test":"node --test test.mjs","dev":"wrangler dev --port 8787"},"dependencies":{"jose":"^6.3.1"},"devDependencies":{"wrangler":"^4.60.0"}}
+{"name":"ftc-ranking","private":true,"type":"module","scripts":{"test":"node --test test.mjs","dev":"wrangler dev --port 8787"},"dependencies":{"jose":"^6.3.1"},"devDependencies":{"wrangler":"4.172.1"}}
