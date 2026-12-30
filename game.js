@@ -772,7 +772,7 @@ const NET = (() => {
       $('pau').classList.add('hide');
       $('e2').textContent=packet.reason==='lost'?'Mất kết nối. Kiểm tra lại bảng Elo.':
         ['played','forfeit'].includes(packet.reason)?
-        packet.elo+' Elo ('+(packet.change>=0?'+':'')+packet.change+')'+(packet.detail?' · Cơ bản '+packet.detail[0]+' · Cách biệt '+packet.detail[1]+' · Lỗi '+packet.detail[2]:''):'Trận chưa được xác nhận. Elo giữ nguyên.';
+        packet.elo+' Elo ('+(packet.change>=0?'+':'')+packet.change+')'+(packet.detail?' · Cơ bản '+packet.detail[0]+' · Tỷ số '+packet.detail[1]+' · Lỗi '+packet.detail[2]:''):'Trận chưa được xác nhận. Elo giữ nguyên.';
     };
   };
   N._ = { get peers() { return peers(); }, get hs() { return hs; }, get list() { return list; } }; return N;

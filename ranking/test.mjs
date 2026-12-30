@@ -81,9 +81,9 @@ import {ratingChange} from './arena.js';
 test('Raw lead and discipline use separate terms',()=>{
  assert.equal(ratingChange(1000,1000,1,[45,20,0,0]).delta,18);
  assert.equal(ratingChange(1000,1000,1,[45,40,20,0]).delta,16);
- assert.equal(ratingChange(1000,1000,1,[45,20,0,20]).delta,18);
- assert.equal(ratingChange(1000,1000,0,[20,45,20,0]).delta,-18);
- assert.equal(ratingChange(1000,1000,1,[140,0,0,0]).delta,22);
+ assert.equal(ratingChange(1000,1000,1,[45,20,0,20]).delta,16);
+ assert.equal(ratingChange(1000,1000,0,[20,45,20,0]).delta,-16);
+ assert.equal(ratingChange(1000,1000,1,[140,0,0,0]).delta,25);
  assert.equal(ratingChange(1000,1000,.5,[30,30,20,0]).delta,-2);
 });
 test('Solo bonus survives retry and is included in standings',async()=>{
@@ -116,4 +116,21 @@ test('Remember only with consent, renew after one hour and revoke on logout',asy
  const next=await call('login','',{credential:'two',remember:true});
  advance(30*86400000+1);
  assert.equal((await call('restore','',{},next.cookie.split(';')[0])).remembered,false);
+});
+
+test('Elo depends on both ratings and both scores, with symmetric bounded transfers',()=>{
+ const win=(a,b,x,y)=>ratingChange(a,b,1,[x,y,0,0]).delta;
+ assert.ok(win(900,1100,30,10)>win(1100,900,30,10));
+ assert.ok(win(1000,1000,30,10)>win(1000,1000,100,80));
+ assert.equal(ratingChange(1000,1000,1,null).delta,16);
+ for(const gap of [-1600,-400,-100,0,100,400,1600]){
+  let last=0;
+  for(let lead=1;lead<=200;lead++){
+   const r=ratingChange(2000,2000+gap,1,[50+lead,50,0,0]);
+   assert.ok(r.delta>=last&&r.delta>=1&&r.delta<=40);
+   assert.equal(r.delta,-ratingChange(2000+gap,2000,0,[50,50+lead,0,0]).delta);
+   assert.equal(r.detail.reduce((a,b)=>a+b,0),r.delta);
+   last=r.delta;
+  }
+ }
 });

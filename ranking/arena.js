@@ -1,17 +1,25 @@
+// Calculate from the winner's side so rounding never depends on alliance colour.
+function expected(a,b){return 1/(1+10**((b-a)/400))}
+function rounded(x){return Math.sign(x)*Math.round(Math.abs(x))||0}
 export function eloDelta(a,b,result){
-  return Math.round(32*(result-1/(1+10**((b-a)/400))));
+  return rounded(32*(result-expected(a,b)));
 }
-// Local ladder policy, not FIRST ranking points. All deltas use the red perspective.
 export function ratingChange(red,blue,result,scores){
+  const sign=result===1?1:result===0?-1:0;
   const base=eloDelta(red,blue,result);
   const [a,b,redPenalty=0,bluePenalty=0]=scores||[0,0];
-  const sign=result===1?1:result===0?-1:0;
-  const lead=(a-bluePenalty)-(b-redPenalty);
-  const margin=sign*Math.min(6,Math.floor(Math.max(0,sign*lead)/10));
+  const pointsA=a-bluePenalty, pointsB=b-redPenalty;
+  let adjusted=base;
+  if(scores && sign){
+    const lead=Math.max(0,sign*(pointsA-pointsB));
+    const factor=.75+.5*(lead/(lead+30)+lead/(pointsA+pointsB+40));
+    const upset=sign>0?expected(blue,red):expected(red,blue);
+    adjusted=sign*Math.max(1,Math.min(40,Math.round(32*upset*factor)));
+  }else if(sign)adjusted=sign*Math.max(1,Math.abs(base));
   const discipline=Math.max(-6,Math.min(6,(bluePenalty-redPenalty)/10));
-  const raw=base+margin+discipline;
-  const delta=sign?sign*Math.max(1,sign*raw):raw;
-  return {delta,detail:[base,margin,delta-base-margin]};
+  const raw=adjusted+discipline;
+  const delta=sign?sign*Math.max(1,Math.min(40,sign*raw)):raw;
+  return {delta,detail:[base,adjusted-base,delta-adjusted]};
 }
 export class Arena {
   constructor(storage){
