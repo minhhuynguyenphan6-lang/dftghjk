@@ -11,7 +11,7 @@ const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283
 const HALF = 1.795, WALL_Z = .297, G = 9.81;
 const POL = { r: .0355, m: .0249 }, NEC = { r: .046, m: .0413 };
 const HV = { z: 1.1163, x: 12.75 * IN, a0: 9.24 * IN, a1: 21.457 * IN, w: 10.04 * IN, b0: -1.43 * IN, bs: 6.33 * IN, bt: 12.63 * IN };
-const TIP_MASS = .196;                 // 8 POLLEN, hoặc 3 NECTAR + 3 POLLEN
+const TIP_COUNT = 8, TIP_HOLD = .25; // Số bóng nằm ổn định trong CELL trên, kể cả NECTAR.
 const FLOW = [[-23.392, 68.042, 0, -1], [68.042, 23.392, -1, 0], [23.392, -68.042, 0, 1], [-68.042, -23.392, 1, 0]].map(f => ({ x: f[0] * IN, y: f[1] * IN, nx: f[2], ny: f[3] }));
 const LEGS = []; for (const sx of [-1, 1]) for (const sy of [-1, 1]) LEGS.push([sx * 23.9 * IN, sy * 18.55 * IN, .014, sx * 12.64 * IN, sy * .515 * IN, 1.043]);
 const LOADZ = { R: [-HALF, -HALF+11*IN, .8955-11.5*IN, .8955+11.5*IN], B: [HALF-11*IN, HALF, -.8955-11.5*IN, -.8955+11.5*IN] };
@@ -26,7 +26,7 @@ const best = load('best');
 /* ---------- 2. Vật lý ---------- */
 const S = { t: 0, run: false, balls: [], rb: null, rbs: [], hive: null, st: null };
 const mir = () => set.al === 'R' ? 1 : -1;
-function newRobot(x, y, th) { return { x, y, th, al: set.al, ai: { s: 'go', t: 0 }, n: { sh: 0, in: 0, c: 0 }, vx: 0, vy: 0, w: 0, tu: 0, tilt: 35 * D, hood: 59 * D, fly: 0, flyT: 0, flyOn: true, aim: true, arm: 0, armUp: false, held: [], q: 0, pf: 0, wt: 0, tags: 0, need: null, hit: 0, roll: 0, cd: 0, wh: [0, 0, 0, 0] }; }
+function newRobot(x, y, th) { return { x, y, th, al: set.al, ai: { s: 'go', t: 0 }, n: { sh: 0, in: 0, c: 0 }, vx: 0, vy: 0, w: 0, tu: 0, tilt: 35 * D, hood: 59 * D, fly: 0, flyT: 0, flyOn: true, aim: true, arm: 0, armUp: false, held: [], q: 0, pf: 0, alignedTime: 0, tags: 0, need: null, hit: 0, roll: 0, cd: 0, wh: [0, 0, 0, 0] }; }
 let bid = 0; function ball(k, x, y, z) { return { id: bid = (bid + 1) % 4096, k, r: k ? NEC.r : POL.r, m: k ? NEC.m : POL.m, x, y, z, vx: 0, vy: 0, vz: 0, fl: -1, shot: 0, q: 0 }; }
 const toBody = (h, x, y, z) => { const c = Math.cos(h.phi), s = Math.sin(h.phi); z -= HV.z; return [x - h.x, y * c + z * s, -y * s + z * c]; };
 const toWorld = (h, w, a, b) => { const c = Math.cos(h.phi), s = Math.sin(h.phi); return [w + h.x, a * c - b * s, a * s + b * c + HV.z]; };
@@ -93,8 +93,8 @@ function stepRobot(r, u, dt) {
   r.pf = u.fire; if (u.rev || !r.held.length) r.q = 0; const fire = !u.rev && (u.fire || r.q) && r.held.length > 0, spin = fire || r.flyOn && r.held.length > 0;
   r.flyT = spin ? (r.aim && r.need ? r.need.v : r.man || 6) : 0;
   r.sc = (r.sc || 0) - dt; r.fly += (r.flyT - r.fly) * (1 - Math.exp(-dt / (r.flyT > r.fly ? (r.flyT - r.fly < 1 ? Math.min(.12, r.iv * .3) : SPEC.own.spin / 3) : spin ? .3 : 1.4)));
-  const er = Math.abs(r.fly - r.flyT), ready = spin && er < .15; r.ready = ready; r.wt = fire ? r.wt + dt : 0;
-  const ok = fire && r.sc <= .08 / fk && (ready && (!r.aim || !r.tags || r.lock) || r.wt > .6 && er < .6);
+  const er = Math.abs(r.fly - r.flyT), ready = spin && er < .15; r.ready = ready && r.lock;
+  const ok = fire && r.sc <= .08 / fk && r.ready;
   // con lăn và bóng trong máng
   const inn = u.intake && !u.rev, go = inn || fire, dir = u.rev ? -1 : go ? 1 : 0; r.roll = dir; if (NET.cl) return; // máy khách: bóng do máy chủ phòng tính
   if (dir) for (let i = 0; i < r.held.length; i++) {
@@ -103,7 +103,7 @@ function stepRobot(r, u, dt) {
     r.held[i] = q;
   }
   if (r.held.length && r.held[r.held.length - 1] < 0) { r.held.pop(); const b = ball(0, r.x + c * (RB.nose + .06), r.y + s * (RB.nose + .06), .04); b.vx = r.vx + c * .8; b.vy = r.vy + s * .8; b.q = .6; S.balls.push(b); }
-  if (ok && r.sc <= 0 && r.held.length && r.held[0] >= RB.path - .001) { shoot(r); r.q = Math.max(0, r.q - 1); r.wt = 0; r.sc = r.iv; }
+  if (ok && r.sc <= 0 && r.held.length && r.held[0] >= RB.path - .001) { shoot(r); r.q = Math.max(0, r.q - 1); r.sc = r.iv; }
 }
 function shoot(r) {
   const me = r === S.rb, G2 = spec(r).sg * (r.k && !r.hum ? LV[r.lv].sg : 1); r.held.shift(); const a = r.th + r.tu + gauss() * .8 * D * G2, el = r.hood + gauss() * .7 * D * G2, v = r.fly * (1 + gauss() * .012 * G2), c = Math.cos(a), s = Math.sin(a), cx = r.x + Math.cos(r.th) * RB.tx, cy = r.y + Math.sin(r.th) * RB.tx;
@@ -130,10 +130,14 @@ function vision(r, u, dt) {
   if (r.aim) r.tilt += cl(cl(te, 0, 60 * D) - r.tilt, -3 * dt, 3 * dt);
   // tự ngắm: camera lia theo hướng HIVE, chỉ khoá và tính tốc độ khi thật sự thấy tag
   r.lt = (r.lt || 0) - dt;
-  if (r.aim && !u.tl) { const tv = SPEC.own.tur * D * dt; if (!fx) r.tu += cl(turretError(r.tu, want), -tv, tv); if (n && r.lt <= 0) { r.lt = .08; const g = q => [dd * Math.abs((q[1] - cy) / dy) - RB.ex, q[2] - RB.ez], out = (m[1] - cy) * sd < 0; r.need = out ? solve(dd - RB.ex, m[2] - RB.ez, g(toWorld(h, 0, sd * HV.a1, HV.b0)), g(toWorld(h, 0, sd * HV.a1, HV.bt - .03))) : null; } if (!n && r.lt < -1) r.need = null; }
-  else { r.tu += u.tl * 1.8 * dt; if (!r.aim) r.need = null; }
+  if (r.aim && !u.tl) { const tv = SPEC.own.tur * D * dt; if (!fx) r.tu += cl(turretError(r.tu, want), -tv, tv); if (n && (r.lt <= 0 || r.sideSeen!==sd || Math.abs(dd-r.lastDist)>.035)) { r.sideSeen=sd; r.lastDist=dd; r.lt = .06; const g = q => [dd * Math.abs((q[1] - cy) / dy) - RB.ex, q[2] - RB.ez], out = (m[1] - cy) * sd < 0; r.need = out ? solve(dd - RB.ex, m[2] - RB.ez, g(toWorld(h, 0, sd * HV.a1, HV.b0)), g(toWorld(h, 0, sd * HV.a1, HV.bt - .03))) : null; } if (!n) { r.need=null; r.lt=0; } }
+  else { r.tu += u.tl * 2.7 * dt; if (!r.aim) r.need = null; }
   r.tu = cl(r.tu, -TURRET_STOP, TURRET_STOP); if (r.aim && r.need) r.hood += cl(r.need.el - r.hood, -1.5 * dt, 1.5 * dt);
-  r.lock = r.aim && n > 0 && Math.abs(turretError(r.tu, want)) < 2.5 * D && !!r.need;
+  // Không nạp bóng qua cửa bắn khi chưa giữ được góc, kể cả khi giữ cò liên tục.
+  const aligned = !h.tip && Math.abs(turretError(r.tu,want)) <= 1.5*D &&
+    (r.aim ? n>0 && !!r.need && Math.abs(r.hood-r.need.el)<=D : !u.tl && (m[1]-cy)*sd<0);
+  r.alignedTime=aligned?(r.alignedTime||0)+dt:0;
+  r.lock=r.alignedTime>=.04;
 }
 const DRAG = .5 * 1.2 * .45 * Math.PI * POL.r ** 2 / POL.m;
 function fly2(v, el, d) { let x = 0, z = 0, vx = v * Math.cos(el), vz = v * Math.sin(el); const h = .008; while (x < d && z > -1) { const k = DRAG * Math.hypot(vx, vz); vx -= k * vx * h; vz -= (G + k * vz) * h; x += vx * h; z += vz * h; if (vx < .2) return [-9, 0]; } return [z, Math.atan2(vz, vx)]; }
@@ -210,9 +214,9 @@ function stepBalls(dt) {
 function stepHive(dt) {
   for (const h of [S.hive.R, S.hive.B]) {
     h.om = 0;
-    if (h.tip) { const t0 = h.tip; h.tip = Math.max(0, h.tip - dt / 1.1); const e = t => { t = 1 - t; return t * t * (3 - 2 * t); }, p = h.phi; h.phi = h.from + (h.to - h.from) * e(h.tip); h.om = (h.phi - p) / dt; if (!h.tip) { h.side *= -1; h.tips++; if (h.c === set.al) { S.st.tips++; toast('HIVE lật, +20 điểm', 'good'); } else if (S.rbs.length > 1) toast('Đối thủ lật HIVE, +20 điểm', 'bad'); sfx('tip'); } continue; }
-    let m = 0; for (const b of S.balls) { if (b.fl >= 0 || b.z < .8) continue; const p = toBody(h, b.x, b.y, b.z), a = p[1] * h.side; if (a > HV.a0 && a < HV.a1 && Math.abs(p[0]) < HV.w && p[2] > HV.b0 && p[2] < HV.bt && Math.hypot(b.vx, b.vy, b.vz) < .5) m += b.m; }
-    h.m = m; h.ok = m >= TIP_MASS ? (h.ok || 0) + dt : 0; if (h.ok > .25) { h.ok = 0; h.tip = 1; h.from = h.phi; h.to = -h.phi; }
+    if (h.tip) { const t0 = h.tip; h.tip = Math.max(0, h.tip - dt / 1.1); const e = t => { t = 1 - t; return t * t * (3 - 2 * t); }, p = h.phi; h.phi = h.from + (h.to - h.from) * e(h.tip); h.om = (h.phi - p) / dt; if (!h.tip) { h.count=0; h.side *= -1; h.tips++; if (h.c === set.al) { S.st.tips++; toast('HIVE lật, +20 điểm', 'good'); } else if (S.rbs.length > 1) toast('Đối thủ lật HIVE, +20 điểm', 'bad'); sfx('tip'); } continue; }
+    let count = 0; for (const b of S.balls) { if (b.fl >= 0 || b.z < .8) continue; const p = toBody(h, b.x, b.y, b.z), a = p[1] * h.side; if (a > HV.a0 && a < HV.a1 && Math.abs(p[0]) < HV.w && p[2] > HV.b0 && p[2] < HV.bt && Math.hypot(b.vx, b.vy, b.vz) < .5) count++; }
+    h.count = count; h.ok = count >= TIP_COUNT ? (h.ok || 0) + dt : 0; if (h.ok + 1e-9 >= TIP_HOLD) { h.ok = 0; h.tip = 1; h.from = h.phi; h.to = -h.phi; }
   }
 }
 const IDLE = { raw: 1, f: 0, l: 0, w: 0, tl: 0 };
@@ -258,7 +262,7 @@ function settle(){
 /* ---------- 2b. Robot khác trên sân ---------- */
 // Thông số theo kiểu thiết kế mạnh của mùa, không phải bản sao CAD của đội nào. sg: độ tản khi bắn, feed: tốc độ chuyền
 const SPEC = {
-  own: { n: 'Bản sao 23321', d: 'Giống robot của đội mình: mâm xoay, máng lưng, một bánh bắn.', rpm: 312, acc: 5, t4: 1.5, sg: 1, m: 1, spin: 1.2, drop: 5, tur: 195, tap: 4 },
+  own: { n: 'Bản sao 23321', d: 'Giống robot của đội mình: mâm xoay, máng lưng, một bánh bắn.', rpm: 312, acc: 5, t4: .95, sg: 1, m: 1, spin: .8, drop: 5, tur: 300, tap: 4 },
   mov: { n: 'Bắn khi đang chạy', d: 'Đầu hút rộng, mâm xoay tự bù vận tốc nên vừa chạy vừa bắn. Lấy ý từ 21229 Quality Control.', rpm: 400, acc: 6.5, t4: 1.2, sg: .9, m: 1, mov: 1 },
   fast: { n: 'Chuyền siêu nhanh', d: 'Khung gầm nhẹ, xả 4 bóng rất nhanh. Lấy ý từ 16010 Astra Machina.', rpm: 470, acc: 7.5, t4: .8, sg: 1.05, m: .9 },
   low: { n: 'Mâm xoay thấp', d: 'Cụm bắn thấp, đầu hút nâng được, lấy bóng ở FLOWER tốt. Lấy ý từ 16095 FatDragon.', rpm: 420, acc: 6.5, t4: 1, sg: .85, m: 1, fl: 1 },
@@ -391,10 +395,10 @@ const tutorialSteps = () => [
   ['Hút bóng', 'Quay đầu có con lăn vàng về phía bóng, giữ LT hoặc ' + bindings.describe(2) + ' rồi đi tới. Hút 2 quả.', () => S.st.coll >= 2],
   ['Tìm AprilTag', 'Đứng trước miệng CELL đang ở trên cao, cách tâm sân khoảng 1 mét, tới khi ô Limelight chuyển xanh.', () => S.rb.lock],
   ['Bắn', 'Bấm RT hoặc ' + bindings.describe(3) + ' một cái, robot xả hết bóng đang có. Đưa 1 quả vào CELL.', () => S.st.in >= 1],
-  ['Lật HIVE', 'CELL có sẵn 3 NECTAR, thêm khoảng 3 POLLEN là lật. Hút thêm bóng rồi bắn tiếp.', () => S.st.tips >= 1]];
+  ['Lật HIVE', 'CELL có sẵn 3 NECTAR. Cần thêm 5 POLLEN để đủ 8 bóng ổn định trong 0,25 giây.', () => S.st.tips >= 1]];
 const total = al => tally(al).points;
 function vsTick() {
-  const left = limit - clock; goal(left < 20 ? 'Về khu LOADING ZONE' : mode.n, left < 20 ? 'Đỗ một phần robot trong ô băng dính của đội mình, mỗi robot 5 điểm.' : `CELL trên cao có ${Math.round((S.hive[set.al].m || 0) / TIP_MASS * 100)}% khối lượng cần để lật. ` + side());
+  const left = limit - clock; goal(left < 20 ? 'Về khu LOADING ZONE' : mode.n, left < 20 ? 'Đỗ một phần robot trong ô băng dính của đội mình, mỗi robot 5 điểm.' : `CELL trên cao có ${S.hive[set.al].count || 0}/${TIP_COUNT} bóng ổn định. ` + side());
   if (clock >= limit && !NET.cl) { sfx('end'); endVs(); }
 }
 function endVs() {
@@ -423,7 +427,7 @@ const MODES = {
   gate: { n: 'Chạy 8 cổng', d: 'Lái mượt quanh HIVE, chạm cọc cộng 2 giây', low: 1, med: [16, 24, 38], init() { reset({ empty: 1, pre: 0, pose: [-1.45, -1.3, 0] }); gi = 0; extra = 0; posts = GATES.flatMap(g => [1, -1].map(s => [(g[0] - s * Math.sin(g[2] * D) * .36) * mir(), (g[1] + s * Math.cos(g[2] * D) * .36) * mir()])); tb = {}; }, post() { extra += 2; toast('Chạm cọc, +2 giây', 'bad'); },
     tick() { const g = GATES[gi], m = mir(), a = g[2] * D, dx = S.rb.x * m - g[0], dy = S.rb.y * m - g[1], f = dx * Math.cos(a) + dy * Math.sin(a), l = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)); goal(`Cổng ${gi + 1}/8`, 'Đi qua cổng cam theo chiều mũi tên trên sàn.' + (extra ? ` Đang bị cộng ${extra} giây.` : '')); if (tb.f < 0 && f >= 0 && l < .36) { gi++; tb = {}; sfx('ok'); if (gi >= 8) finish('Về đích', { t: clock + extra }); } else tb.f = l < .5 ? f : 9; } },
   stop: { n: 'Dừng đúng chỗ', d: '6 điểm, sai số dưới 8 cm và 8 độ', low: 1, med: [24, 36, 55], init() { reset({ empty: 1, pre: 0, pose: [-1.45, -1.3, 0] }); gi = 0; holdT = 0; }, tick(dt) { const g = STOPS[gi], m = mir(), e = Math.hypot(S.rb.x - g[0] * m, S.rb.y - g[1] * m), a = Math.abs(wrap(S.rb.th - g[2] * D - (m < 0 ? Math.PI : 0))) / D; goal(`Điểm ${gi + 1}/6`, `Lệch ${(e * 100).toFixed(0)} cm và ${a.toFixed(0)}°. Đứng yên nửa giây để được tính.`); holdT = e < .08 && a < 8 && Math.hypot(S.rb.vx, S.rb.vy) < .08 ? holdT + dt : 0; if (holdT > .5) { holdT = 0; gi++; sfx('ok'); if (gi >= 6) finish('Đủ 6 điểm', { t: clock }); } } },
-  tip: { n: 'Lật HIVE 2 lần', d: 'Hút, ngắm, bắn liên tục. HIVE lật xong phải đổi bên', low: 1, med: [45, 75, 120], init() { reset({ loose: 6 }); }, tick() { const h = S.hive[set.al]; goal(`Lật HIVE: ${S.st.tips}/2`, `CELL trên cao có ${Math.round((h.m || 0) / TIP_MASS * 100)}% khối lượng cần để lật. ` + side()); if (S.st.tips >= 2) finish('Lật đủ 2 lần', { t: clock }); } },
+  tip: { n: 'Lật HIVE 2 lần', d: 'Hút, ngắm, bắn liên tục. HIVE lật xong phải đổi bên', low: 1, med: [45, 75, 120], init() { reset({ loose: 6 }); }, tick() { const h = S.hive[set.al]; goal(`Lật HIVE: ${S.st.tips}/2`, `CELL trên cao có ${h.count || 0}/${TIP_COUNT} bóng ổn định. ` + side()); if (S.st.tips >= 2) finish('Lật đủ 2 lần', { t: clock }); } },
   match: { n: 'Đấu thử 2 phút', d: 'Một mình trên sân, tính điểm theo luật', med: [90, 55, 30], init() { reset({}); limit = 120; }, tick() { goal(limit - clock < 20 ? 'Về khu LOADING ZONE' : 'Trận đấu', limit - clock < 20 ? 'Đỗ một phần robot trong ô băng dính của đội mình được 5 điểm.' : 'Lật HIVE 20 điểm. Bóng còn trong CELL lúc hết giờ 2 điểm mỗi quả. ' + side()); if (clock >= limit) { sfx('end'); settle();const result=tally(set.al);Object.assign(S.st,result);finish('Hết giờ',{p:result.points}); } } },
   demo: { n: 'Robot tự chạy', d: 'Bốn robot tự đấu 2 chọi 2 để trình diễn, tự lặp lại', demo: 1, vs: 1, init() { reset({}); addBots([[set.mate, 'mate'], [set.op1, 'foe'], [set.op2, 'foe']]); limit = 120; }, tick() { goal('Robot tự đấu', 'Bấm Dừng rồi chọn Bài khác để tự lái.'); if (clock >= limit) start('demo'); } } };
 const ranking=window.createRanking(()=>{bot=false;S.pause=false;start('ranked')});
@@ -570,7 +574,7 @@ const dial = $('dial').getContext('2d');
 function hud() {
   const r = S.rb, low = limit ? Math.max(0, limit - clock) : clock + extra; $('tl').textContent = limit ? 'Còn lại' : 'Thời gian'; $('tm').textContent = Math.floor(low / 60) + ':' + String(Math.floor(low % 60)).padStart(2, '0') + (limit ? '' : '.' + Math.floor(low * 10 % 10)); const vs = mode.vs, fa = foe(set.al); $('sl').textContent = vs ? 'Bạn – Đối thủ' : 'Điểm'; $('sc').textContent = (vs||['match','ranked'].includes(mode.id)?total(set.al):S.st.tips*20+cellNow*2) + (vs ? ` – ${total(fa)}` : ''); $('tp').textContent = S.st.tips + (vs ? ` – ${S.hive[fa].tips}` : '');
   $('fs').textContent = r.fly.toFixed(1) + ' m/s'; $('fb').style.width = r.fly / 9 * 100 + '%'; $('fb').style.background = r.ready ? 'var(--gr)' : 'var(--or)'; const tg = r.aim && r.need ? r.need.v : r.man || 6; $('ft').style.left = tg / 9 * 100 + '%'; $('hs').textContent = Math.round(r.hood / D) + '°'; [...$('balls').children].forEach((e, i) => e.className = i < r.held.length ? 'on' : '');
-  const l = $('lim'); l.className = r.aim && r.tags && !r.need ? 'no' : r.lock ? 'ok' : ''; l.textContent = r.aim && r.tags && !r.need ? 'Quá gần HIVE, lùi ra' : !r.aim ? 'Ngắm tay' : r.lock ? `Đã khoá ${r.tags} tag, ${r.dist.toFixed(1)} m` : r.tags ? `Thấy ${r.tags} tag, đang xoay` : 'Chưa thấy tag của đội';
+  const l = $('lim'); l.className = r.aim && r.tags && !r.need ? 'no' : r.lock ? 'ok' : ''; l.textContent = r.aim && r.tags && !r.need ? 'Quá gần HIVE, lùi ra' : !r.aim ? (r.lock?'Ngắm tay · Đúng hướng':'Ngắm tay · Chờ đúng hướng') : r.lock ? `Đã khoá ${r.tags} tag, ${r.dist.toFixed(1)} m` : r.tags ? `Thấy ${r.tags} tag, đang xoay` : 'Chưa thấy tag của đội';
   const q = dial, R = 92; q.clearRect(0, 0, 192, 192); q.save(); q.translate(96, 96); q.rotate(-Math.PI / 2); const arc = (a, b, c) => { q.beginPath(); q.arc(0, 0, R - 9, -b * D, -a * D); q.lineWidth = 16; q.strokeStyle = c; q.stroke(); }; arc(-180, 180, '#5cb985'); arc(179, 181, '#ff6a13'); q.rotate(-r.tu); q.fillStyle = '#14181f'; q.beginPath(); q.moveTo(R - 4, 0); q.lineTo(-22, 20); q.lineTo(-12, 0); q.lineTo(-22, -20); q.fill(); q.restore();
 }
 let cellNow = 0; const list = () => { $('ms').replaceChildren(...Object.entries(MODES).filter(([, m]) => !m.hid).map(([k, m]) => { const b = document.createElement('button'), t = document.createElement('b'), d = document.createElement('span'), i = document.createElement('i'); t.textContent = m.n; d.textContent = m.d; i.textContent = best['w' + k] ? `Thắng ${best['w' + k][0]}/${best['w' + k][1]}` : best[k] != null && m.med ? best[k] + (m.low ? ' giây' : ' điểm') : ''; b.append(t, d, i); b.onclick = () => start(k); return b; })); };
@@ -601,7 +605,8 @@ const TAB = (() => {
   const fmt = v => String(v).replace('.', ',');
   function put(id, c, v) { const f = F[c]; obj(id)[f[0]] = cl(v, f[3], f[4]) / sc(id, c); }
   function paint(id, c) { const e = inp[id + '.' + c]; if (!e) return; const v = val(id, c); if (document.activeElement !== e) e.value = v; e.classList.toggle('chg', Math.abs(v - DEF[id][c]) > 1e-6); }
-  function apply() { let ch = false; for (const id of ids) for (const c of colsOf(id)) { const d = docs[id], v = d && Number.isFinite(d[c]) ? d[c] : DEF[id][c]; if (Math.abs(v - val(id, c)) > 1e-6) { put(id, c, v); ch = true; } paint(id, c); } line(); return ch; }
+  function apply() { let ch = false; for (const id of ids) for (const c of colsOf(id)) { const d = docs[id], oldDefault = id==='own' && d && ({tur:195,t4:1.5,spin:1.2})[c]===d[c];
+    const v = !oldDefault && d && Number.isFinite(d[c]) ? d[c] : DEF[id][c]; if (Math.abs(v - val(id, c)) > 1e-6) { put(id, c, v); ch = true; } paint(id, c); } line(); return ch; }
   function line() { $('tbsum').textContent = `23321 bắn 4 quả trong ${fmt(val('own', 't4'))} giây, trục bánh ${fmt(val('own', 'rpm'))} vòng/phút.`; }
   function saveRow(id, c, v) {
     put(id, c, v); paint(id, c); line(); if (!db || !can) return; st('Đang lưu…');
@@ -708,7 +713,7 @@ const NET = (() => {
     return { f: f(0), l: f(1), w: f(2), intake: b & 1, fire: b & 2 || tap, rev: b & 4, slow: b & 8, fc: !!(b & 128), tl: f(5) }; };
   /* --- máy chủ phòng: gửi hình 25 lần mỗi giây --- */
   const C64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', e2 = v => { v = cl(Math.round(v), 0, 4095); return C64[v >> 6] + C64[v & 63]; }, d2 = (s, i) => C64.indexOf(s[i]) * 64 + C64.indexOf(s[i + 1]); let q = 0, sT = 0; const R3 = v => Math.round(v * 1000);
-  N.snap = () => ({ warnings:S.pinWarnings,fouls:S.fouls,final:over?{balls:S.balls.map(b=>[b.x,b.y,b.z]),robots:S.rbs.slice().sort((a,b)=>a.si-b.si).map(r=>[r.x,r.y,r.th,r.arm]),phi:[S.hive.R.phi,S.hive.B.phi]}:null,q: ++q, T: Math.round(performance.now()), w: S.run ? 0 : +Math.max(0, waitT).toFixed(2), c: +clock.toFixed(2), e: over ? 1 : 0, h: ['R', 'B'].map(k => { const h = S.hive[k]; return [R3(h.phi), h.side, h.tips, R3(h.tip), R3(h.m || 0)]; }), r: S.rbs.slice().sort((a, b) => a.si - b.si).map(r => [R3(r.x), R3(r.y), R3(r.th), R3(r.tu), R3(r.tilt), R3(r.hood), R3(r.fly), R3(r.arm), r.held.map(R3), r.n.sh, r.n.in, r.n.c, r.sq || 0, r.sqT ? Math.round(performance.now() - r.sqT) : 0]), b: S.balls.map(b => e2(b.id) + C64[b.k] + e2((b.x + 2.5) * 800) + e2((b.y + 2.5) * 800) + e2((b.z + .1) * 1000)).join('') });
+  N.snap = () => ({ warnings:S.pinWarnings,fouls:S.fouls,final:over?{balls:S.balls.map(b=>[b.x,b.y,b.z]),robots:S.rbs.slice().sort((a,b)=>a.si-b.si).map(r=>[r.x,r.y,r.th,r.arm]),phi:[S.hive.R.phi,S.hive.B.phi]}:null,q: ++q, T: Math.round(performance.now()), w: S.run ? 0 : +Math.max(0, waitT).toFixed(2), c: +clock.toFixed(2), e: over ? 1 : 0, h: ['R', 'B'].map(k => { const h = S.hive[k]; return [R3(h.phi), h.side, h.tips, R3(h.tip), h.count || 0]; }), r: S.rbs.slice().sort((a, b) => a.si - b.si).map(r => [R3(r.x), R3(r.y), R3(r.th), R3(r.tu), R3(r.tilt), R3(r.hood), R3(r.fly), R3(r.arm), r.held.map(R3), r.n.sh, r.n.in, r.n.c, r.sq || 0, r.sqT ? Math.round(performance.now() - r.sqT) : 0]), b: S.balls.map(b => e2(b.id) + C64[b.k] + e2((b.x + 2.5) * 800) + e2((b.y + 2.5) * 800) + e2((b.z + .1) * 1000)).join('') });
   N.host = dt => { if (!N.on || !isHost || !mode || mode.id !== 'net' || !list) return; if ((sT -= dt) > 0 && !over) return; sT = .04; if (over) { if (N.fin === list.id) return; N.fin = list.id; } pub({ s: N.snap() }); };
   /* --- máy khách --- */
   let bufs = [], lastQ = -1, dT = null, hist = [], seq = 0, taps = 0, pfire = 0, iT = 0, lastI = '', acc2 = 0, endd = false, late = 0; const BM = new Map();
@@ -717,7 +722,7 @@ const NET = (() => {
     const B = []; for (let i = 0; i + 8 < s.b.length + 0 && B.length < 90; i += 9) B.push([d2(s.b, i), C64.indexOf(s.b[i + 2]) % 3, d2(s.b, i + 3) / 800 - 2.5, d2(s.b, i + 5) / 800 - 2.5, d2(s.b, i + 7) / 1000 - .1]); bufs.push({ T, s, B, M: new Map(B.map(b => [b[0], b])) }); if (bufs.length > 12) bufs.shift(); late = 0;
     // số bóng, số quả bắn, HIVE
     for (const r of S.rbs) { const a = s.r[r.si]; if (!Array.isArray(a)) continue; const n = r.n, me2 = r === S.rb && !N.spec; r.held = (Array.isArray(a[8]) ? a[8] : []).slice(0, 4).map(v => num(v) / 1000); if (me2 && S.run) { if (a[9] > n.sh) sfx('shot', 6); if (a[10] > n.in) sfx('in'); if (a[11] > n.c) sfx('pick'); S.st.shots = num(a[9]); S.st.in = num(a[10]); S.st.coll = num(a[11]); } n.sh = num(a[9]); n.in = num(a[10]); n.c = num(a[11]); r.fly = num(a[6]) / 1000; if (me2) fix(r, a); }
-    ['R', 'B'].forEach((k, i) => { const a = s.h[i], h = S.hive[k]; if (!Array.isArray(a)) return; if (num(a[2]) > h.tips) { if (k === set.al) toast('HIVE lật, +20 điểm', 'good'); else toast('Đối thủ lật HIVE, +20 điểm', 'bad'); sfx('tip'); } h.tips = num(a[2]); h.side = a[1] > 0 ? 1 : -1; h.tip = num(a[3]) / 1000; h.m = num(a[4]) / 1000; }); S.st.tips = S.hive[set.al].tips; }
+    ['R', 'B'].forEach((k, i) => { const a = s.h[i], h = S.hive[k]; if (!Array.isArray(a)) return; if (num(a[2]) > h.tips) { if (k === set.al) toast('HIVE lật, +20 điểm', 'good'); else toast('Đối thủ lật HIVE, +20 điểm', 'bad'); sfx('tip'); } h.tips = num(a[2]); h.side = a[1] > 0 ? 1 : -1; h.tip = num(a[3]) / 1000; h.count = num(a[4]); }); S.st.tips = S.hive[set.al].tips; }
   // robot của mình chạy trước tại chỗ cho mượt, rồi kéo dần về vị trí máy chủ phòng tính
   function fix(r, a) { const h = hist.find(x => x.seq === a[12]); if (!h) return; const t = h.t + num(a[13]); let p = null; for (let i = hist.length - 1; i >= 0; i--) if (hist[i].t <= t) { p = hist[i]; break; } if (!p) return; const ex = num(a[0]) / 1000 - p.x, ey = num(a[1]) / 1000 - p.y, et = wrap(num(a[2]) / 1000 - p.th), d = Math.hypot(ex, ey), k = d > .6 ? 1 : .16; r.x += ex * k; r.y += ey * k; r.th = wrap(r.th + et * (Math.abs(et) > 1 ? 1 : .16)); for (const o of hist) { o.x += ex * k; o.y += ey * k; o.th += et * k; } }
   const lp = (a, b, f) => a + (b - a) * f;
